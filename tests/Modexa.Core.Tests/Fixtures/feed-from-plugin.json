@@ -1,0 +1,98 @@
+{
+    "schema": 1,
+    "generated": "2026-12-09T22:17:55+00:00",
+    "news": {
+        "default": [
+            {
+                "title": "ماد – جدید & عالی",
+                "url": "https://wtmod.com/?p=1"
+            },
+            {
+                "title": "Third",
+                "url": "https://wtmod.com/?p=3"
+            }
+        ],
+        "gtaiv": [
+            {
+                "title": "Second post",
+                "url": "https://wtmod.com/?p=2"
+            },
+            {
+                "title": "Third",
+                "url": "https://wtmod.com/?p=3"
+            }
+        ]
+    },
+    "search": {
+        "games": {
+            "gtav": {
+                "phrase": "خرید  GTA V"
+            },
+            "gtaiv": {
+                "url": "https://store.steampowered.com/app/12210/"
+            }
+        },
+        "engine": "https://duckduckgo.com/?q={q}"
+    },
+    "pro": {
+        "show": true,
+        "buttonText": {
+            "fa": "بخر",
+            "en": ""
+        },
+        "features": {
+            "fa": "یک\nدو",
+            "en": ""
+        },
+        "url": "https://rockstargame.ir/pro/"
+    },
+    "footerBanner": {
+        "games": {
+            "gtaiv": {
+                "image": "https://wtmod.com/up/iv.png"
+            }
+        },
+        "image": "https://wtmod.com/up/banner.png",
+        "url": "https://wtmod.com"
+    },
+    "banners": [
+        {
+            "id": "my-banner",
+            "games": [
+                "gtav",
+                "rdr2"
+            ],
+            "title": {
+                "fa": "بنر",
+                "en": "Banner"
+            },
+            "text": {
+                "fa": "متن",
+                "en": "Text"
+            },
+            "image": "https://wtmod.com/up/b.png",
+            "url": "https://wtmod.com/p"
+        }
+    ],
+    "suggested": [
+        {
+            "id": "farsisaz-rdr2",
+            "games": [
+                "rdr2"
+            ],
+            "title": {
+                "fa": "فارسی ساز",
+                "en": ""
+            },
+            "text": {
+                "fa": "",
+                "en": ""
+            },
+            "creator": {
+                "fa": "سازنده: فارسی ساز",
+                "en": ""
+            },
+            "url": "https://dl.wtmod.com/mods/RDR2/FarsiSaz-RDR2-Fix-v2.rar"
+        }
+    ]
+}

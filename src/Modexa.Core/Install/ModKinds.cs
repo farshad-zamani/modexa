@@ -1,4 +1,4 @@
-﻿using Modexa.Core.Prepare;
+using Modexa.Core.Prepare;
 
 namespace Modexa.Core.Install;
 
@@ -25,6 +25,9 @@ public static class ModKinds
     public const string Archive = "Archive";
     public const string RedMod = "REDmod";
 
+    // Red Dead Redemption 2
+    public const string Lml = "LML";
+
     /// <summary>The kind of a prepare step: the core of mod loading, or a script-type tool.</summary>
     public static string OfStep(PrepareStep step)
         => step is PrepareStep.Menu or PrepareStep.AddonSpawner ? Script : CoreMods;
@@ -32,7 +35,7 @@ public static class ModKinds
     /// <summary>Chip order in the lists.</summary>
     public static int Order(string kind)
     {
-        int i = Array.IndexOf(new[] { OivSetup, AddOn, Modexa, Script, Asi, Cet, Red4ext, TweakXl, Archive, RedMod, Plugin, Manual, Files, CoreMods }, kind);
+        int i = Array.IndexOf(new[] { OivSetup, AddOn, Modexa, Script, Asi, Cet, Red4ext, TweakXl, Archive, RedMod, Lml, Plugin, Manual, Files, CoreMods }, kind);
         return i < 0 ? 50 : i;
     }
 

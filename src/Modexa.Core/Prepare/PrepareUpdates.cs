@@ -18,8 +18,9 @@ public enum StepUpdateState
 /// <summary>
 /// Tells when an installed prepare step should be updated:
 ///
-///  * <b>Mod Runner</b> — after the game was updated (another build than the one it was installed
-///    for), when the server's pack is newer than the one installed;
+///  * <b>Mod Runner</b> (and GTA IV's Script Hook .NET and FusionFix) — whenever the server's pack is another one than the
+///    installed one (its content changed, even for the same game version: one small request, no download), and when the game's
+///    version changed (a Cyberpunk 2077 patch…) and the pack has the runner for it;
 ///  * <b>GameConfig</b> — only after the game was updated, when the pack has a different config for
 ///    the new build (a config is made for a game build: a newer pack alone changes nothing);
 ///  * <b>Menu, Addon Spawner</b> — every 30 days the pack is checked; a newer one is offered (the
@@ -31,8 +32,9 @@ public static class PrepareUpdates
 {
     private static readonly TimeSpan ToolCheckInterval = TimeSpan.FromDays(30);
 
+    /// <param name="versionToken">The game's version as the packs name it (Cyberpunk 2077 patch, RDR2 build…), when it has one.</param>
     public static async Task<StepUpdateState> CheckAsync(PrepareManifest manifest, GameId game, GameEdition edition, int build,
-        ModInstallRecord record, CancellationToken ct = default)
+        ModInstallRecord record, CancellationToken ct = default, string? versionToken = null)
     {
         if (record.Setup is not { } step) return StepUpdateState.None;
         var bundle = manifest.Resolve(game, step, edition, build);
@@ -51,11 +53,31 @@ public static class PrepareUpdates
         switch (step)
         {
             case PrepareStep.ModRunner:
+            case PrepareStep.ScriptHook:
+            case PrepareStep.FusionFix:
             {
-                if (!gameUpdated) return StepUpdateState.None;
-                return await PackChangedAsync(bundle, record, ct).ConfigureAwait(false)
-                    ? StepUpdateState.Available
-                    : StepUpdateState.GameUpdatedNoPack;
+                // Installed before the pack's state was kept: start counting from the pack that is there now.
+                if (string.IsNullOrEmpty(record.PackStamp))
+                {
+                    string? local = BundleCache.LocalFile(bundle);
+                    record.PackStamp = local != null ? BundleCache.ReadStamp(local) : null;
+                    if (!string.IsNullOrEmpty(versionToken)) record.PreparedForVersion ??= versionToken;
+                    if (record.PackStamp != null) InstalledModsStore.Update(new[] { record });
+                    return StepUpdateState.None;
+                }
+
+                // The pack on the server is another one (its content changed, whichever game version it is for).
+                if (await BundleCache.ChangedSinceAsync(bundle, record.PackStamp, ct).ConfigureAwait(false))
+                    return StepUpdateState.Available;
+
+                // The game's version changed (a new Cyberpunk 2077 patch): the runner of the installed pack for it, if it has one.
+                if (bundle.RequireVersionMatch && !string.IsNullOrWhiteSpace(versionToken) && record.PreparedForVersion != null
+                    && !string.Equals(record.PreparedForVersion, versionToken, StringComparison.OrdinalIgnoreCase))
+                    return await HasRunnerForAsync(bundle, versionToken!, ct).ConfigureAwait(false)
+                        ? StepUpdateState.Available
+                        : StepUpdateState.GameUpdatedNoPack;
+
+                return gameUpdated ? StepUpdateState.GameUpdatedNoPack : StepUpdateState.None;
             }
             case PrepareStep.GameConfig:
             {
@@ -85,6 +107,20 @@ public static class PrepareUpdates
                 return changed ? StepUpdateState.Available : StepUpdateState.None;
             }
         }
+    }
+
+    /// <summary>Does the pack downloaded earlier have the runner for this game version?</summary>
+    private static async Task<bool> HasRunnerForAsync(BundleEntry bundle, string versionToken, CancellationToken ct)
+    {
+        string? file = BundleCache.LocalFile(bundle);
+        if (file == null) return false;
+        try
+        {
+            var files = await Task.Run(() => BundleArchive.ListFiles(file, bundle.Password), ct).ConfigureAwait(false);
+            PrepareService.ResolveMaps(bundle, files, versionToken);
+            return true;
+        }
+        catch (Exception ex) when (ex is PrepareVersionException or PrepareLayoutException) { return false; }
     }
 
     /// <summary>The server's pack (downloaded when it changed) differs from the one installed.</summary>

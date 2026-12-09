@@ -25,8 +25,8 @@ public sealed class LicenseGateException : Exception
 }
 
 /// <summary>
-/// Downloads, stores and loads the license-gated engine (Modexa.Support.dll), and fetches the
-/// per-product content keys that open purchased packages.
+/// Fetches, stores and loads the module that belongs to a license, and the per-product keys that open
+/// purchased packages.
 ///
 /// At rest the engine and keys are DPAPI-encrypted (CurrentUser + app entropy) in
 /// %LocalAppData%\Modexa\engine — copying them to another PC or account yields nothing usable.
@@ -80,7 +80,7 @@ public static class EngineModule
         var current = Load();
         if (current != null && current.Flavor >= wanted) return current;
 
-        byte[] dll = await DownloadAsync(wanted, progress, ct).ConfigureAwait(false);
+        byte[] dll = await DownloadAsync(licenseKey, wanted, progress, ct).ConfigureAwait(false);
         var engine = Instantiate(dll)
                      ?? throw new LicenseGateException(LicenseGateException.BadModule, "The downloaded engine is not valid.");
         if (engine.Flavor < wanted)
@@ -162,16 +162,17 @@ public static class EngineModule
         catch { }
     }
 
-    private static async Task<byte[]> RequestKeyAsync(string? productId, string licenseKey, CancellationToken ct)
+    private static Task<byte[]> RequestKeyAsync(string? productId, string licenseKey, CancellationToken ct)
+        => PostForKeyAsync(Endpoints.ContentKey, licenseKey, new Dictionary<string, string> { ["product_id"] = productId ?? "" }, ct);
+
+    /// <summary>Asks a license-gated endpoint for a 32-byte key; throws a coded <see cref="LicenseGateException"/> when it says no.</summary>
+    private static async Task<byte[]> PostForKeyAsync(string url, string licenseKey, Dictionary<string, string> extra, CancellationToken ct)
     {
         using var http = NewClient(TimeSpan.FromSeconds(20));
-        using var form = LicenseManager.BuildGateForm(licenseKey, new Dictionary<string, string>
-        {
-            ["product_id"] = productId ?? ""
-        });
+        using var form = LicenseManager.BuildGateForm(licenseKey, extra);
 
         HttpResponseMessage resp;
-        try { resp = await http.PostAsync(Endpoints.ContentKey, form, ct).ConfigureAwait(false); }
+        try { resp = await http.PostAsync(url, form, ct).ConfigureAwait(false); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             throw new LicenseGateException(LicenseGateException.Network, "Could not reach the license server.", ex);
@@ -188,7 +189,12 @@ public static class EngineModule
 
             if (!resp.IsSuccessStatusCode || parsed == null || !string.Equals(parsed.result, "success", StringComparison.OrdinalIgnoreCase))
             {
-                string code = parsed?.code == "not_entitled" ? LicenseGateException.NotEntitled : LicenseGateException.Refused;
+                string code = parsed?.code switch
+                {
+                    "not_entitled" => LicenseGateException.NotEntitled,
+                    "app_update" => LicenseGateException.AppUpdate,
+                    _ => LicenseGateException.Refused
+                };
                 throw new LicenseGateException(code, parsed?.message ?? "The license server refused the request.");
             }
 
@@ -232,7 +238,7 @@ public static class EngineModule
 
     // ---- download / load -------------------------------------------------------------------------
 
-    private static async Task<byte[]> DownloadAsync(LicenseTier tier, IProgress<int>? progress, CancellationToken ct)
+    private static async Task<byte[]> DownloadAsync(string licenseKey, LicenseTier tier, IProgress<int>? progress, CancellationToken ct)
     {
 #if DEBUG
         // Local testing: point MODEXA_DEV_ENGINE at a built Modexa.Support.dll (skips the download + pin).
@@ -243,6 +249,13 @@ public static class EngineModule
             return await File.ReadAllBytesAsync(devDll, ct).ConfigureAwait(false);
         }
 #endif
+        string version = Endpoints.AppVersion, tierName = Endpoints.TierName(tier);
+
+        // The key first: a license problem is reported before any bytes are fetched. The sealed file on the
+        // host is useless without it.
+        byte[] key = await PostForKeyAsync(Endpoints.EngineKey, licenseKey,
+            new Dictionary<string, string> { ["version"] = version, ["tier"] = tierName }, ct).ConfigureAwait(false);
+
         string url = Endpoints.EngineFor(tier);
         using var http = NewClient(TimeSpan.FromSeconds(90));
 
@@ -283,8 +296,9 @@ public static class EngineModule
                 }
             }
 
-            byte[] bytes = ms.ToArray();
-            if (bytes.Length < 1024 || bytes[0] != 0x4D || bytes[1] != 0x5A) // PE "MZ"
+            // Open the seal. A file that isn't sealed for this version and tier (or was altered) doesn't open.
+            byte[]? bytes = EngineBlob.Open(ms.ToArray(), key, version, tierName);
+            if (bytes == null || bytes.Length < 1024 || bytes[0] != 0x4D || bytes[1] != 0x5A) // PE "MZ"
                 throw new LicenseGateException(LicenseGateException.BadModule, "The downloaded engine is not valid.");
 
             // Integrity pin: a release build knows the exact hash of each engine it ships with.
@@ -326,9 +340,14 @@ public static class EngineModule
         }
     }
 
+    /// <summary>Tests: answers every request instead of the network.</summary>
+    internal static Func<HttpMessageHandler>? HandlerForTests { get; set; }
+
     private static HttpClient NewClient(TimeSpan timeout)
     {
-        var c = new HttpClient { Timeout = timeout };
+        var c = HandlerForTests is { } handler
+            ? new HttpClient(handler(), disposeHandler: false) { Timeout = timeout }
+            : new HttpClient { Timeout = timeout };
         c.DefaultRequestHeaders.UserAgent.ParseAdd($"Modexa/{typeof(EngineModule).Assembly.GetName().Version}");
         return c;
     }

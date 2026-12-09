@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using Modexa.App.Navigation;
 using Modexa.App.Services;
@@ -6,6 +6,7 @@ using Modexa.Core.Games;
 using Modexa.Core.I18n;
 using Modexa.Core.Install;
 using Modexa.Core.Prepare;
+using Modexa.Core.Remote;
 using WinForms = System.Windows.Forms;
 
 namespace Modexa.App.Views;
@@ -23,6 +24,8 @@ public partial class GtaVView : UserControl, IInstallHost
     private PrepareManifest _manifest = PrepareManifest.Empty();
     private CancellationTokenSource? _cts;
     private string? _folderKey = "Common_Detecting";
+    /// <summary>The page's key in the mod site's feed ("gtav" / "gtave").</summary>
+    private readonly string _key;
 
     /// <summary>Mod files to install once the game folder is known (opened from Explorer / dropped on the window).</summary>
     public IReadOnlyList<string>? PendingFiles { get; set; }
@@ -34,6 +37,7 @@ public partial class GtaVView : UserControl, IInstallHost
     {
         _nav = nav;
         _edition = edition == GameEdition.Enhanced ? GameEdition.Enhanced : GameEdition.Legacy;
+        _key = FeedKeys.Of(GameCatalog.ForEdition(_edition))!;
         InitializeComponent();
         TitleText.Text = "Grand Theft Auto V";
         Backdrop.SetGame(GameCatalog.ForEdition(_edition));
@@ -50,16 +54,34 @@ public partial class GtaVView : UserControl, IInstallHost
             StepModRunner.Bind(StepCard.DescriptionProperty, "GtaV_Step_ModRunner_Desc_Enhanced");
             StepGameConfig.Bind(StepCard.DescriptionProperty, "GtaV_Step_GameConfig_Desc_Enhanced");
         }
-        // Products from the client's shop. Backup Manager is a GTA V Legacy tool: on the Enhanced page
-        // its pitch speaks to players who also have Legacy.
-        PromoBackup.Set("assets/promo/backup-manager.jpg", "Promo_Bm_Title",
-            _edition == GameEdition.Enhanced ? "Promo_Bm_Text_Enhanced" : "Promo_Bm_Text", Modexa.Core.Remote.Endpoints.BackupManagerPro);
-        PromoMenyoo.Set("assets/promo/menyoofa.jpg", "Promo_Menyoo_Title", "Promo_Menyoo_Text", Modexa.Core.Remote.Endpoints.MenyooFa);
+        // What the mod site chooses for this page: product banners, suggested mods.
+        Promos.SetGame(_key);
+        Suggested.SetGame(_key);
+        Suggested.Invoked += card => _ = SuggestedClickAsync(card);
+        Suggested.RemoveRequested += card => _ = SuggestedRemoveAsync(card);
+        Tabs.SelectionChanged += ShowTab;
         RefreshFolderText();
     }
 
     /// <summary>Installs mod files into this page's game (used when files are dropped on the window).</summary>
-    public Task InstallFilesAsync(IReadOnlyList<string> paths) => InstallPanel.InstallAsync(paths);
+    public Task InstallFilesAsync(IReadOnlyList<string> paths)
+    {
+        Tabs.Select(GameTabBar.Mods); // the user sees where the mods go
+        return InstallPanel.InstallAsync(paths);
+    }
+
+    /// <summary>Shows a tab (<see cref="GameTabBar.Prepare"/>, <see cref="GameTabBar.Mods"/>, <see cref="GameTabBar.Suggested"/>).</summary>
+    public void SelectTab(int tab) => Tabs.Select(tab);
+
+    private void ShowTab(int tab)
+    {
+        TabPrepare.Visibility = tab == GameTabBar.Prepare ? Visibility.Visible : Visibility.Collapsed;
+        TabMods.Visibility = tab == GameTabBar.Mods ? Visibility.Visible : Visibility.Collapsed;
+        TabSuggested.Visibility = tab == GameTabBar.Suggested ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>"Don't have the game?": the user's browser opens a search for downloading it (or the page the mod site names).</summary>
+    private void NoGame_Click(object sender, RoutedEventArgs e) => MainWindow.OpenUrl(FeedService.Feed.SearchUrl(GameCatalog.ForEdition(_edition)));
 
     // ---- IInstallHost (the page overlay shows install / uninstall progress) ----
 
@@ -130,7 +152,7 @@ public partial class GtaVView : UserControl, IInstallHost
         if (PendingFiles is { Count: > 0 } pending)
         {
             PendingFiles = null;
-            await InstallPanel.InstallAsync(pending);
+            await InstallFilesAsync(pending);
         }
 
         // Refresh the prepare manifest from the client's remote (new builds) without blocking.
@@ -504,7 +526,79 @@ public partial class GtaVView : UserControl, IInstallHost
         StepSpawner.SetForeign(foreign.Contains(PrepareStep.AddonSpawner));
         ForeignNote.Visibility = foreign.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        var mods = await Task.Run(() => InstalledModsStore.ForFolder(folder).Where(r => r.Setup == null).ToList());
+        if (_install?.Folder == folder)
+        {
+            Tabs.SetModsCount(mods.Count);
+            Suggested.SetInstalled(mods.Select(r => r.Source ?? ""));
+        }
+
         _ = CheckUpdatesAsync(folder, state);
+    }
+
+    // ---- suggested mods --------------------------------------------------------------------------
+
+    /// <summary>A suggested mod's button: a link to a file installs it here; a link to a page opens the user's browser.</summary>
+    private async Task SuggestedClickAsync(FeedCard card)
+    {
+        if (!card.IsDirectFile)
+        {
+            if (card.Url != null) MainWindow.OpenUrl(card.Url);
+            return;
+        }
+        if (_install == null) { DialogWindow.Show(Loc.Instance["Dl_NoGameFolder"], DialogKind.Warning); return; }
+        if (_cts != null || ModActions.IsRunning) return;
+        string folder = _install.Folder;
+        _cts = new CancellationTokenSource();
+        Busy.Show("Dl_Downloading", cancellable: true);
+        try
+        {
+            var id = GameCatalog.ForEdition(_edition);
+            var target = new GameTarget(id, folder, GameCatalog.Get(id).DisplayName, _edition);
+            var result = await SuggestedActions.InstallAsync(card, target, this, Window.GetWindow(this)!, _cts.Token);
+            Busy.Hide();
+            if (!result.Cancelled && result.Message.Length > 0)
+                DialogWindow.Show(result.Message, result.Success ? DialogKind.Success : DialogKind.Warning);
+        }
+        finally
+        {
+            Busy.Hide();
+            _cts?.Dispose();
+            _cts = null;
+            await RefreshPrepareStateAsync();
+            InstallPanel.Refresh();
+        }
+    }
+
+    private async Task SuggestedRemoveAsync(FeedCard card)
+    {
+        if (_install == null || _cts != null || card.FileName is not { } file) return;
+        string folder = _install.Folder;
+        var record = await Task.Run(() => InstalledModsStore.ForFolder(folder).FirstOrDefault(r => r.Setup == null
+            && string.Equals(r.Source, file, StringComparison.OrdinalIgnoreCase)));
+        if (record == null) { await RefreshPrepareStateAsync(); return; }
+        var records = await ModInstallPanel.ConfirmUninstallAsync(record);
+        if (records == null) return;
+
+        _cts = new CancellationTokenSource();
+        bool busy = true;
+        Busy.Show("Mods_Uninstalling");
+        try
+        {
+            var result = await ModInstallService.UninstallAsync(records, new Progress<InstallPhase>(p => { if (busy) Busy.Update(p); }));
+            busy = false;
+            Busy.Hide();
+            DialogWindow.Show(result.Message, result.Success ? DialogKind.Success : DialogKind.Warning);
+        }
+        finally
+        {
+            busy = false;
+            Busy.Hide();
+            _cts?.Dispose();
+            _cts = null;
+            await RefreshPrepareStateAsync();
+            InstallPanel.Refresh();
+        }
     }
 
     private bool _checkingUpdates;

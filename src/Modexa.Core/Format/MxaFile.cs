@@ -7,10 +7,8 @@ using System.Text.Json;
 namespace Modexa.Core.Format;
 
 /// <summary>
-/// On-disk .mxa container layout and the public header reader. The Free build can read the header
-/// (to recognize the file and show its name / prompt for a license) but CANNOT read the payload:
-/// the payload is encrypted with a per-product key that only the license server hands out, and the
-/// decryption lives in the downloadable engine module (see Engine\IModEngine).
+/// On-disk .mxa container layout and the public header reader. The Free build reads the header
+/// (to recognize the file and show its name / prompt for a license); the payload is for licensed editions.
 ///
 /// Layout (format 2, little-endian):
 ///   magic[8] | formatVersion:i32 | flags:i32 | modType:i32 |

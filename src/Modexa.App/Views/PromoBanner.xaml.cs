@@ -5,6 +5,8 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using Modexa.App.Services;
+using Modexa.Core.I18n;
+using Modexa.Core.Remote;
 
 namespace Modexa.App.Views;
 
@@ -12,26 +14,27 @@ namespace Modexa.App.Views;
 public partial class PromoBanner : UserControl
 {
     private string? _url;
+    private FeedCard? _card;
 
     public PromoBanner() => InitializeComponent();
 
-    /// <param name="image">Artwork inside the Modexa assembly, e.g. "assets/promo/menyoofa.jpg".</param>
-    public void Set(string image, string titleKey, string textKey, string url)
+    /// <summary>Shows a card of the feed (or a built-in one): its picture, title, pitch and the page it opens.</summary>
+    public async void SetCard(FeedCard card)
     {
-        try
+        _card = card;
+        _url = card.Url;
+        TitleText.Text = card.Title?.Pick(Loc.Instance.IsRtl) ?? "";
+        BodyText.Text = card.Text?.Pick(Loc.Instance.IsRtl) ?? "";
+        Cursor = _url != null ? Cursors.Hand : Cursors.Arrow;
+        LinkRow.Visibility = _url != null ? Visibility.Visible : Visibility.Collapsed;
+        var shown = card;
+        var img = await FeedService.LoadCardImageAsync(card, 416);
+        await Dispatcher.InvokeAsync(() =>
         {
-            var img = new BitmapImage(new Uri($"pack://application:,,,/Modexa;component/{image}"));
-            img.Freeze();
-            Art.Source = img;
-        }
-        catch { /* banner still works without its artwork */ }
-        TitleText.Bind(TextBlock.TextProperty, titleKey);
-        BodyText.Bind(TextBlock.TextProperty, textKey);
-        _url = url;
+            if (!ReferenceEquals(_card, shown)) return; // another card was set meanwhile
+            Art.Source = img; // a banner still works without its picture
+        });
     }
-
-    /// <summary>Changes the pitch (e.g. a variant for another edition of the game).</summary>
-    public void SetText(string textKey) => BodyText.Bind(TextBlock.TextProperty, textKey);
 
     private void Open()
     {

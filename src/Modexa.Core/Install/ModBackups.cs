@@ -8,6 +8,21 @@ public static class ModBackups
 {
     public static string DirFor(ModInstallRecord record) => Path.Combine(AppPaths.BackupsDir, "mods", record.Id);
 
+    /// <summary>Keeps a mod's picture beside its backups (shown in the installed lists); never fails the install.</summary>
+    public static void SaveIcon(ModInstallRecord record, byte[]? icon)
+    {
+        try
+        {
+            if (icon == null || icon.Length == 0 || icon.Length > 2 * 1024 * 1024) return;
+            string dir = DirFor(record);
+            AppPaths.EnsureDir(dir);
+            string file = Path.Combine(dir, "icon.png");
+            File.WriteAllBytes(file, icon);
+            record.IconFile = file;
+        }
+        catch { /* cosmetic */ }
+    }
+
     /// <summary>Moves a saved original into another mod's backup folder (that mod now owns it).</summary>
     public static string? HandOver(string? backup, ModInstallRecord heir)
     {

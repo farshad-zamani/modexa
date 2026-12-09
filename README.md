@@ -43,13 +43,16 @@ including password-protected RAR downloads. Patch 2.50 matches a pack folder nam
 | Game | What gets installed |
 |---|---|
 | GTA V Legacy / Enhanced | Mod Runner (ASI loader, ScriptHookV, ScriptHookVDotNet, Lua, OpenIV.asi / OpenRPF), GameConfig for add-on mods picked for your exact build (normal traffic by default, busier or quieter streets as an advanced option; + heap and packfile adjusters on Legacy), Menyoo trainer |
-| GTA San Andreas, GTA IV, Red Dead Redemption, Red Dead Redemption 2, Cyberpunk 2077 | The Mod Runner pack made for your game version |
+| GTA IV (Complete Edition **1.2.0.59** only) | Two parts, in this order: **Script Hook .NET**, then **FusionFix** — copied straight into the game folder |
+| Red Dead Redemption 2, Cyberpunk 2077 | The Mod Runner pack made for your game version (RDR2: Lenny's Mod Loader, Script Hook RDR2 and the ASI loader) |
+
+GTA V, GTA IV, Cyberpunk 2077 and Red Dead Redemption 2 are offered; the other titles are listed as *coming soon*.
 
 Once a step is installed its button turns into **Remove mod**, and it also appears in the game's **Installed** list (and in My Mods); the originals it replaced are restored exactly. After installing the GameConfig, Modexa tells you which config of the pack was chosen for your build (e.g. *Gta Config v34 for v 1.0.3407*). If your game build is older than every GameConfig in the pack, nothing is installed and Modexa asks you to update the game first (e.g. from [gameever.ir](https://gameever.ir)) — a config made for another build would stop the game from starting. **Revert** removes everything Modexa did in one go.
 
-After a game update, Modexa checks whether the Mod Runner pack has a newer version and whether the pack holds a
-GameConfig for the new build; if so, the step's button becomes **Update** (a GameConfig is only ever updated when the
-game build changed). Menyoo and the Addon Spawner are checked every 30 days, and updating them keeps your saves.
+Modexa also notices when a Mod Runner pack changed on the server even though your game version didn't — the step's
+button then becomes **Update**. After a game update it checks whether the pack has the runner for the new version and
+whether the GTA V pack holds a GameConfig for the new build (a GameConfig is only ever updated when the game build changed). Menyoo and the Addon Spawner are checked every 30 days, and updating them keeps your saves.
 Steps that are already in the game folder but were installed by another tool are marked *Found — not by Modexa*.
 
 ### Editable `update.rpf`, created automatically
@@ -112,6 +115,29 @@ folders inside it (`archive`, `bin`, `r6`, `red4ext`…), picks the version made
 comes in several, shows what goes where, and copies it in. The Mod Runner is matched to your patch too — and nothing
 is installed when your patch isn't one Modexa knows. Anything Modexa can't be sure about is never installed.
 
+### GTA IV — free (Complete Edition 1.2.0.59)
+Modexa works with GTA IV Complete Edition **1.2.0.59** only (the page says so, and nothing is prepared or installed on another
+build). Mods are read by their structure and by how their files belong together: a picture of the game folder (FusionFix,
+Script Hook .NET) goes in as it is; an ASI plugin with its settings and side folders stays together — in `plugins` when
+FusionFix is installed, else next to the game; game data goes into `update` when FusionFix reads it. OpenIV packages that
+change loose files install too. Anything uncertain is shown and you choose where it goes.
+
+### Red Dead Redemption 2 — free
+A mod folder of Lenny's Mod Loader (the one holding `install.xml`) goes into the game's `lml` folder as a whole, and what comes
+with it — an ASI plugin and its settings, a data folder — goes into the game folder. A **Suggested mods** tab offers free mods
+such as the Persian patch by FarsiSaz.
+
+### Several mods at once
+Give Modexa several mod files (or folders, or archives) together and it shows one list, everything ticked: untick what
+you don't want and install all with one button. This works on every game that installs mods from files.
+
+### Every game page: three tabs
+**Prepare for mods**, **Installed mods** and **Suggested mods** (boxes with a picture, a short text and a one-click install or a
+link to the mod's page). Under the game folder, **Don't have the game? Click here!** opens a web search for downloading it.
+The latest articles of WTMod.com slide along the top, banners and the suggested mods are chosen on the site, and a wide
+banner floats at the bottom — all of it managed from the site, per game, with sensible built-in defaults when the site has nothing to say.
+**Buy Pro** (Free and Plus) shows what Pro gives.
+
 ### Free Modexa mods
 Modexa packages (`.mxa`) published as free mods install in every edition, no license needed — on every
 supported game.
@@ -143,7 +169,7 @@ If the mod file was moved or deleted in the meantime, Modexa asks for it.
 | Install OpenIV packages (`.oiv`, `.oivs`) | ✅ | ✅ | ✅ |
 | Remove mods (exact, any order) | ✅ | ✅ | ✅ |
 | Disable / enable mods, bulk actions | ✅ | ✅ | ✅ |
-| Cyberpunk 2077 mods from archives and folders | ✅ | ✅ | ✅ |
+| Cyberpunk 2077, GTA IV and Red Dead Redemption 2 mods from archives, folders and files | ✅ | ✅ | ✅ |
 | Licensed Modexa mods (`.mxa`) from [WTMod.com](https://wtmod.com) | — | ✅ | ✅ |
 | Clean launch (safe for GTA Online) and one-click revert | — | ✅ | ✅ |
 | Install any other mod: `.zip` / `.rar` / `.7z` packs, folders, add-ons, script mods | — | — | ✅ |

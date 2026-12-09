@@ -22,9 +22,10 @@
             BorderBrush="{DynamicResource Stroke.Subtle}" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="44"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="44"/>    <!-- title bar -->
+                <RowDefinition Height="Auto"/>  <!-- the mod site's latest articles, crawling -->
+                <RowDefinition Height="*"/>     <!-- the page -->
+                <RowDefinition Height="Auto"/>  <!-- builder signature -->
             </Grid.RowDefinitions>
 
             <!-- ===================== TITLE BAR (always LTR: window controls stay top-right) ===================== -->
@@ -117,6 +118,25 @@
                             <StackPanel x:Name="ThemeOptions"/>
                         </Border>
                     </Popup>
+                    <!-- Buy Pro (Free and Plus): a window with what Pro gives and a button to the page where it is bought.
+                         Its texts and link come from the mod site. -->
+                    <Button x:Name="BtnBuyPro" Style="{StaticResource TitleButton}" Margin="4,0,0,0" Click="BuyPro_Click"
+                            Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE719;" Foreground="{DynamicResource Gold}"/>
+                            <TextBlock x:Name="BuyProText" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Popup x:Name="ProPopup" PlacementTarget="{Binding ElementName=BtnBuyPro}" Placement="Bottom"
+                           StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6">
+                        <Border Background="{DynamicResource Bg.Dialog}" BorderBrush="{DynamicResource Gold}"
+                                BorderThickness="1" CornerRadius="14" Padding="22,20" Margin="0,0,14,14" Width="400">
+                            <Border.Effect>
+                                <DropShadowEffect Color="Black" BlurRadius="20" ShadowDepth="0" Opacity="0.6"/>
+                            </Border.Effect>
+                            <StackPanel x:Name="ProPopupBody"/>
+                        </Border>
+                    </Popup>
                 </StackPanel>
 
                 <!-- Update + language -->
@@ -156,22 +176,29 @@
             <!-- Hairline under the title bar -->
             <Border Grid.Row="0" VerticalAlignment="Bottom" Height="1" Background="{DynamicResource Stroke.Subtle}"/>
 
+            <!-- The latest articles of the mod site, sliding under the title bar. -->
+            <local:NewsTicker x:Name="Ticker" Grid.Row="1"/>
+
             <!-- ===================== CONTENT HOST ===================== -->
-            <Grid Grid.Row="1" x:Name="ContentRoot" ClipToBounds="True">
+            <Grid Grid.Row="2" x:Name="ContentRoot" ClipToBounds="True">
                 <!-- Animated tier backdrop (Plus veins / Pro aurora + pulses + embers) -->
                 <local:TierAmbience x:Name="Ambience"/>
                 <ContentControl x:Name="PART_Content" Focusable="False"/>
+                <!-- The banner (a picture the mod site sets): sticks to the bottom of the page, just above the signature, as wide as the
+                     rows of the page; the page shows on both sides of it and scrolls its last row clear of it. -->
+                <local:FooterBanner x:Name="Footer" VerticalAlignment="Bottom" Panel.ZIndex="5"/>
             </Grid>
 
             <!-- Builder signature footer -->
-            <Border Grid.Row="2" Height="28" Background="{DynamicResource Bg.Base}"
+            <Border Grid.Row="3" Height="28" Background="{DynamicResource Bg.Base}"
                     BorderBrush="{DynamicResource Stroke.Subtle}" BorderThickness="0,1,0,0">
                 <local:SignatureBar/>
             </Border>
 
+
             <!-- Tier ambient edge: hidden on Free, gold hairline + soft top wash on Plus/Pro, plus a
                  light sweep travelling around the frame on Pro. Pure brushes (no blur effects). -->
-            <Grid x:Name="GlowOverlay" Grid.Row="0" Grid.RowSpan="3" IsHitTestVisible="False"
+            <Grid x:Name="GlowOverlay" Grid.Row="0" Grid.RowSpan="4" IsHitTestVisible="False"
                   Opacity="0" Visibility="Collapsed" Panel.ZIndex="20">
                 <Border BorderThickness="1" BorderBrush="{DynamicResource Gold}"/>
                 <Border x:Name="FrameSweep" BorderThickness="1.5" Opacity="0">

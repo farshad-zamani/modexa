@@ -1,5 +1,9 @@
 using System.IO;
 using System.Runtime.CompilerServices;
+using Xunit;
+
+// The tests share one data folder and the installed-engine slot, so they run one after another.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
 
 namespace Modexa.Core.Tests;
 

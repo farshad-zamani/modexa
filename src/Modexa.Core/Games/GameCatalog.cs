@@ -26,8 +26,8 @@ public sealed record GameInfo(
 
 /// <summary>
 /// The catalog driving the home grid. The two GTA V editions are separate titles: their build
-/// numbers, prerequisites and mods are not interchangeable. The rest of the active titles install a
-/// Mod Runner matched to their version; the remaining ones render as "Coming soon".
+/// numbers, prerequisites and mods are not interchangeable. The other active titles (GTA IV, Cyberpunk 2077,
+/// Red Dead Redemption 2) are prepared with the tools made for their version; the remaining ones render as "Coming soon".
 /// </summary>
 public static class GameCatalog
 {
@@ -35,11 +35,12 @@ public static class GameCatalog
     {
         new(GameId.GtaV,                "Grand Theft Auto V Legacy",     "games/gtav.png",      true),
         new(GameId.GtaVEnhanced,        "Grand Theft Auto V Enhanced",   "games/gtave.png",     true),
-        new(GameId.GtaSanAndreas,       "Grand Theft Auto San Andreas",  "games/gtasa.png",     true),
         new(GameId.GtaIV,               "Grand Theft Auto IV",           "games/gtaiv.png",     true),
-        new(GameId.RedDeadRedemption1,  "Red Dead Redemption",           "games/rdr1.png",      true),
-        new(GameId.RedDeadRedemption2,  "Red Dead Redemption 2",         "games/rdr2.png",      true),
         new(GameId.Cyberpunk2077,       "Cyberpunk 2077",                "games/cyberpunk.png", true),
+        new(GameId.RedDeadRedemption2,  "Red Dead Redemption 2",         "games/rdr2.png",      true),
+        // Prepared and installed by Modexa's code too, but not offered yet.
+        new(GameId.GtaSanAndreas,       "Grand Theft Auto San Andreas",  "games/gtasa.png",     false),
+        new(GameId.RedDeadRedemption1,  "Red Dead Redemption",           "games/rdr1.png",      false),
         new(GameId.GtaTrilogy,          "Grand Theft Auto The Trilogy",  "games/trilogy.png",   false),
         new(GameId.AssettoCorsa,        "Assetto Corsa",                 "games/assetto.png",   false),
         new(GameId.EuroTruckSimulator2, "Euro Truck Simulator 2",        "games/ets2.png",      false),

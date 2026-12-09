@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
@@ -71,7 +71,7 @@ public sealed record PrepareResult(
 /// <summary>
 /// Runs a "prepare for mods" step end-to-end: resolve the edition-specific bundle, download it once
 /// (cached, re-checked by size/ETag), verify the pack layout, extract only the mapped files into the
-/// game folder (backing up anything overwritten), install Modexa.asi with the Mod Runner, and put
+/// game folder (backing up anything overwritten), install the runtime file with the Mod Runner, and put
 /// the chosen gameconfig.xml into an OPEN mods\update\update.rpf.
 /// </summary>
 public sealed class PrepareService
@@ -216,6 +216,8 @@ public sealed class PrepareService
         // What it is installed for: an update is offered when the game build or the pack changes.
         record.PreparedForBuild = build;
         record.PackHash = await Task.Run(() => FileHash(archive), ct);
+        record.PackStamp = BundleCache.ReadStamp(archive);
+        record.PreparedForVersion = string.IsNullOrWhiteSpace(versionToken) ? null : versionToken;
         record.LastUpdateCheckUtc = DateTime.UtcNow;
         if (configName != null && variant != null) record.ConfigName = configName;
         if (modsRpfCreated && !record.CreatedArchives.Contains(ModsArchives.UpdateRpf, StringComparer.OrdinalIgnoreCase))
@@ -250,7 +252,6 @@ public sealed class PrepareService
 
                 progress?.Report(new PrepareProgress(PreparePhase.Installing, null));
                 if (bundle.OpenIv) count += InstallOpenIv(gameFolder, record);
-                if (bundle.ModexaAsi && InstallModexaAsi(gameFolder, record)) count++;
 
                 var gcOutcome = GameConfigOutcome.NotApplicable;
                 if (configSource != null)
@@ -315,6 +316,16 @@ public sealed class PrepareService
         return found;
     }
 
+    /// <summary>GTA IV: Script Hook .NET / FusionFix files are in the game folder without Modexa having installed them (shown as "found, not by Modexa").</summary>
+    public static HashSet<PrepareStep> ForeignStepsIv(string gameFolder)
+    {
+        var found = new HashSet<PrepareStep>();
+        var mine = InstalledSteps(gameFolder);
+        if (!mine.ContainsKey(PrepareStep.ScriptHook) && Gta4.ScriptHookPresent(gameFolder)) found.Add(PrepareStep.ScriptHook);
+        if (!mine.ContainsKey(PrepareStep.FusionFix) && Gta4.FusionFixPlugin(gameFolder)) found.Add(PrepareStep.FusionFix);
+        return found;
+    }
+
     /// <summary>
     /// GTA V reads the <c>mods</c> folder (where OpenIV packages and add-ons install) only when the Mod
     /// Runner's mods-folder enabler is in the game folder (OpenIV.asi on Legacy, OpenRPF.asi on Enhanced). It
@@ -330,6 +341,8 @@ public sealed class PrepareService
         PrepareStep.GameConfig => "GameConfig",
         PrepareStep.Menu => "Menyoo",
         PrepareStep.AddonSpawner => "Addon Spawner",
+        PrepareStep.ScriptHook => "Script Hook .NET",
+        PrepareStep.FusionFix => "FusionFix",
         _ => "Mod Runner"
     };
 
@@ -469,18 +482,6 @@ public sealed class PrepareService
             .ToList();
     }
 
-    // ---- Modexa.asi ------------------------------------------------------------------------------
-
-    /// <summary>Copies the embedded Modexa.asi (Modexa's in-game helper) into the game root.</summary>
-    private static bool InstallModexaAsi(string gameFolder, ModInstallRecord record)
-    {
-        if (Assembly.GetExecutingAssembly().GetManifestResourceInfo("Modexa.Core.Assets.Modexa.asi") == null)
-            return false; // public builds without the compiled gate
-        LooseFileInstaller.CopyTracked(record,
-            () => Assembly.GetExecutingAssembly().GetManifestResourceStream("Modexa.Core.Assets.Modexa.asi")!, "Modexa.asi");
-        return true;
-    }
-
     /// <summary>
     /// Installs the embedded OpenIV mods-folder enabler (OpenIV.asi + its ASI loader) into the game
     /// root. For GTA V Legacy this is what makes the game read from the mods\ folder. Returns the
@@ -534,6 +535,33 @@ public static class BundleCache
     }
 
     private static string Dir => Path.Combine(AppPaths.CacheDir, "bundles");
+
+    /// <summary>What the server said about the pack at its download (size, ETag, date): kept on the installed step to tell later whether the server's pack changed.</summary>
+    public static string? ReadStamp(string packFile)
+    {
+        try
+        {
+            string meta = packFile + ".json";
+            return File.Exists(meta) ? File.ReadAllText(meta) : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Is the server's pack another one than the one installed (its <paramref name="installedStamp"/>)? One small request, no
+    /// download. False when the server can't be reached or nothing was recorded.
+    /// </summary>
+    public static async Task<bool> ChangedSinceAsync(BundleEntry bundle, string? installedStamp, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(installedStamp) || string.IsNullOrWhiteSpace(bundle.Url)) return false;
+        Meta? installed;
+        try { installed = JsonSerializer.Deserialize<Meta>(installedStamp); }
+        catch { return false; }
+        if (installed == null) return false;
+        if (!string.Equals(installed.Url, bundle.Url, StringComparison.Ordinal)) return true; // the manifest points to another pack now
+        var remote = await HeadAsync(new Uri(bundle.Url), ct).ConfigureAwait(false);
+        return remote != null && !SameVersion(installed, remote);
+    }
 
     /// <summary>The pack downloaded earlier for this bundle, if any (no network).</summary>
     public static string? LocalFile(BundleEntry bundle)

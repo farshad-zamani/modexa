@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -60,6 +60,8 @@ public partial class ModInstallPanel : UserControl, IModListHost
 
     private bool GtaV => _target?.IsGtaV ?? Game is null or Modexa.Core.Games.GameId.GtaV or Modexa.Core.Games.GameId.GtaVEnhanced;
     private bool Cyberpunk => _target?.IsCyberpunk ?? Game == Modexa.Core.Games.GameId.Cyberpunk2077;
+    private bool Gta4 => _target?.IsGta4 ?? Game == Modexa.Core.Games.GameId.GtaIV;
+    private bool Rdr2 => _target?.IsRdr2 ?? Game == Modexa.Core.Games.GameId.RedDeadRedemption2;
 
     /// <summary>The game folder the panel installs into (null = not detected yet).</summary>
     public void SetTarget(GameTarget? target)
@@ -74,8 +76,9 @@ public partial class ModInstallPanel : UserControl, IModListHost
     {
         bool pro = ThemeService.CurrentTier == LicenseTier.Pro;
         SectionDesc.Text = Loc.Instance[GtaV ? "Mods_Section_Desc_GtaV" : "Mods_Section_Desc_Other"];
-        DropHint.Text = Loc.Instance[Cyberpunk ? "Mods_Drop_Hint_Cp" : GtaV ? (pro ? "Mods_Drop_Hint_GtaV_Pro" : "Mods_Drop_Hint_GtaV") : "Mods_Drop_Hint_Other"];
-        BtnChooseFolder.Visibility = GtaV || Cyberpunk ? Visibility.Visible : Visibility.Collapsed;
+        DropHint.Text = Loc.Instance[Cyberpunk ? "Mods_Drop_Hint_Cp" : Gta4 ? "Mods_Drop_Hint_Gta4" : Rdr2 ? "Mods_Drop_Hint_Rdr2"
+            : GtaV ? (pro ? "Mods_Drop_Hint_GtaV_Pro" : "Mods_Drop_Hint_GtaV") : "Mods_Drop_Hint_Other"];
+        BtnChooseFolder.Visibility = GtaV || Cyberpunk || Gta4 || Rdr2 ? Visibility.Visible : Visibility.Collapsed;
         Refresh(); // rows are built in code: rebuild them in the new language / direction
     }
 
@@ -197,8 +200,13 @@ public partial class ModInstallPanel : UserControl, IModListHost
     {
         bool pro = ThemeService.CurrentTier == LicenseTier.Pro;
         string loose = string.Join(";", ModInstallService.LooseExtensions.Select(x => "*" + x));
+        string structureFiles = string.Join(";", ModInstallService.StructureLooseExtensions.Select(x => "*" + x));
         string filter = Cyberpunk
             ? $"{Loc.Instance["Mods_Filter_All"]}|*.mxa;*.zip;*.rar;*.7z|Modexa (*.mxa)|*.mxa|{Loc.Instance["Mods_Filter_Archives"]} (*.zip;*.rar;*.7z)|*.zip;*.rar;*.7z"
+            : Gta4
+            ? $"{Loc.Instance["Mods_Filter_All"]}|*.oiv;*.oivs;*.mxa;*.zip;*.rar;*.7z;{structureFiles}|OpenIV (*.oiv;*.oivs)|*.oiv;*.oivs|Modexa (*.mxa)|*.mxa|{Loc.Instance["Mods_Filter_Archives"]} (*.zip;*.rar;*.7z)|*.zip;*.rar;*.7z|{Loc.Instance["Mods_Filter_GameFiles"]}|{structureFiles}"
+            : Rdr2
+            ? $"{Loc.Instance["Mods_Filter_All"]}|*.mxa;*.zip;*.rar;*.7z;{structureFiles}|Modexa (*.mxa)|*.mxa|{Loc.Instance["Mods_Filter_Archives"]} (*.zip;*.rar;*.7z)|*.zip;*.rar;*.7z|{Loc.Instance["Mods_Filter_GameFiles"]}|{structureFiles}"
             : !GtaV
             ? $"{Loc.Instance["Mods_Filter_Mxa"]} (*.mxa)|*.mxa"
             : pro
@@ -210,7 +218,7 @@ public partial class ModInstallPanel : UserControl, IModListHost
             _ = InstallAsync(dlg.FileNames);
     }
 
-    /// <summary>A folder of mods (GTA V): read like an archive, the user ticks what to install.</summary>
+    /// <summary>A folder of mods: read like an archive, the user ticks what to install.</summary>
     private void ChooseFolder_Click(object sender, RoutedEventArgs e)
     {
         using var dlg = new WinForms.FolderBrowserDialog { Description = Loc.Instance["Mods_ChooseFolder_Tip"], UseDescriptionForTitle = true };
@@ -232,7 +240,8 @@ public partial class ModInstallPanel : UserControl, IModListHost
         var files = paths.Where(p => ModInstallService.IsInstallable(p, _target)).ToList();
         if (files.Count == 0)
         {
-            DialogWindow.Show(Loc.Instance[Cyberpunk ? "Mods_Unsupported_Cp" : GtaV ? "Mods_Unsupported" : "Mods_UnsupportedHere"], DialogKind.Warning);
+            DialogWindow.Show(Loc.Instance[Cyberpunk ? "Mods_Unsupported_Cp" : Gta4 ? "Mods_Unsupported_Gta4" : Rdr2 ? "Mods_Unsupported_Rdr2"
+                : GtaV ? "Mods_Unsupported" : "Mods_UnsupportedHere"], DialogKind.Warning);
             return;
         }
 

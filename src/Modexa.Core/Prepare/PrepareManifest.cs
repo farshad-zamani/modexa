@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -13,7 +13,9 @@ public enum PrepareStep
     GameConfig,  // limit adjusters -> game root; gameconfig.xml -> mods\update\update.rpf\common\data
     Menu,        // trainer/menu (Menyoo) -> game root
     SanAndreas,  // SA: ASI loader + CLEO + Mod Loader -> game root
-    AddonSpawner // Addon Spawner (spawns every installed add-on vehicle) -> game root
+    AddonSpawner, // Addon Spawner (spawns every installed add-on vehicle) -> game root
+    ScriptHook,  // GTA IV: Script Hook .NET (hook + ASI + scripts folder) -> game root
+    FusionFix    // GTA IV: FusionFix (graphics/bug fixes; makes the game read the plugins and update folders) -> game root
 }
 
 /// <summary>Kept for manifest compatibility (v1). New bundles use <see cref="BundleEntry.Maps"/>.</summary>
@@ -89,9 +91,6 @@ public sealed class BundleEntry
     /// <summary>Optional gameconfig.xml variants to install into mods\update\update.rpf.</summary>
     [JsonPropertyName("gameConfig")] public GameConfigSpec? GameConfig { get; set; }
 
-    /// <summary>Also install Modexa.asi (Modexa's in-game helper) — set on Mod Runner bundles.</summary>
-    [JsonPropertyName("modexaAsi")] public bool ModexaAsi { get; set; }
-
     /// <summary>Also install the bundled OpenIV mods-folder enabler (Legacy GTA V only).</summary>
     [JsonPropertyName("openIv")] public bool OpenIv { get; set; }
 
@@ -127,7 +126,7 @@ public sealed class StepEntry
 public sealed class PrepareManifest
 {
     /// <summary>Manifests older than this layout are ignored in favour of the built-in default.</summary>
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
 
     [JsonPropertyName("version")] public int Version { get; set; } = CurrentVersion;
     [JsonPropertyName("steps")] public List<StepEntry> Steps { get; set; } = new();
@@ -149,7 +148,9 @@ public sealed class PrepareManifest
 
     // Mod Runner packs for the other supported games (contents copy into the game root).
     private const string SaRunnerUrl = "https://dl.wtmod.com/mods/Gta-Sa/Mod-Runner-Gta-sa-WTMod.com.rar";
-    private const string IvRunnerUrl = "https://dl.wtmod.com/mods/Gta-IV/Mod-Runner-Pack-GTA-IV-WTMod.com.rar";
+    // GTA IV (Complete Edition 1.2.0.59 only): two packs, installed in this order.
+    private const string IvScriptHookUrl = "https://dl.wtmod.com/mods/Gta-IV/Script-Hook-dotnet-For-GTA-IV-v1.2.0.59-WTMod.com.rar";
+    private const string IvFusionFixUrl = "https://dl.wtmod.com/mods/Gta-IV/FusionFix-v5.1.2-GTA-IV-EFLC-WTMod.com.rar";
     private const string Rdr1RunnerUrl = "https://dl.wtmod.com/mods/RDR1/Mod-Runner-RDR1-v1.3-WTMod.com.rar";
     private const string Rdr2RunnerUrl = "https://dl.wtmod.com/mods/RDR2/Mod-Runner-RDR2-WTMod.com.rar";
     private const string Cp2077RunnerUrl = "https://dl.wtmod.com/mods/CP2077/Cyberpunk-2077-Mod-Runner-Pack-WTMod.com.rar";
@@ -173,14 +174,14 @@ public sealed class PrepareManifest
                 {
                     new BundleEntry
                     {
-                        Url = ModRunnerUrl, Password = WtModPassword, Edition = "Legacy", ModexaAsi = true, OpenIv = true, CreateDirs = { "mods" },
+                        Url = ModRunnerUrl, Password = WtModPassword, Edition = "Legacy", OpenIv = true, CreateDirs = { "mods" },
                         Maps = { new BundleMap { From = RunnerFolder, To = "" } }
                     },
                     new BundleEntry
                     {
                         // Enhanced also needs OpenRPF.asi so the game reads the mods folder. The pack's
                         // GTA5.exe stub only exists to make OpenIV recognise Enhanced — Modexa doesn't need it.
-                        Url = ModRunnerUrl, Password = WtModPassword, Edition = "Enhanced", ModexaAsi = true, CreateDirs = { "mods" },
+                        Url = ModRunnerUrl, Password = WtModPassword, Edition = "Enhanced", CreateDirs = { "mods" },
                         Maps =
                         {
                             new BundleMap { From = RunnerFolder, To = "" },
@@ -261,7 +262,41 @@ public sealed class PrepareManifest
             // ---- Other supported games (single Mod Runner step each) ----
             SimpleRunner(GameId.GtaSanAndreas, SaRunnerUrl, "Mod Runner Gta sa/"),
             SimpleRunner(GameId.RedDeadRedemption1, Rdr1RunnerUrl, "Mod Runner RDR1 */"),
-            SimpleRunner(GameId.GtaIV, IvRunnerUrl, "Mod Runner Gta IV */", requireVersion: true),
+            // GTA IV: everything goes straight into the game folder (the ASI files too — see Gta4Mods for where MODS go).
+            new StepEntry
+            {
+                Step = PrepareStep.ScriptHook,
+                Game = GameId.GtaIV,
+                Bundles =
+                {
+                    new BundleEntry
+                    {
+                        Url = IvScriptHookUrl, Password = WtModPassword,
+                        // The hook, its ASI files and the scripts folder (the developer samples inside it are not copied).
+                        Maps =
+                        {
+                            new BundleMap { From = "Script Hook dotnet For GTA IV */aCompleteEditionHook.asi", To = "aCompleteEditionHook.asi" },
+                            new BundleMap { From = "Script Hook dotnet For GTA IV */ScriptHook.dll", To = "ScriptHook.dll" },
+                            new BundleMap { From = "Script Hook dotnet For GTA IV */ScriptHookDotNet.asi", To = "ScriptHookDotNet.asi" },
+                            new BundleMap { From = "Script Hook dotnet For GTA IV */scripts/_PUT .NET SCRIPTS HERE", To = "scripts/_PUT .NET SCRIPTS HERE" }
+                        }
+                    }
+                }
+            },
+            new StepEntry
+            {
+                Step = PrepareStep.FusionFix,
+                Game = GameId.GtaIV,
+                Bundles =
+                {
+                    new BundleEntry
+                    {
+                        Url = IvFusionFixUrl, Password = WtModPassword,
+                        // d3d9.dll, dinput8.dll, vulkan.dll, plugins\ and update\ — a picture of the game folder.
+                        Maps = { new BundleMap { From = "GTA IV EFLC FusionFix */", To = "" } }
+                    }
+                }
+            },
             SimpleRunner(GameId.RedDeadRedemption2, Rdr2RunnerUrl, "Mod Runner RDR2/*/", requireVersion: true),
             SimpleRunner(GameId.Cyberpunk2077, Cp2077RunnerUrl, "Mod Runner Pack Cyberpunk 2077 Core Mods/*/", requireVersion: true, exactVersion: true),
         }

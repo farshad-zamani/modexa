@@ -14,7 +14,7 @@ public static class CleanLaunchService
         "dinput8.dll", "xinput1_4.dll", "dsound.dll", "d3d11.dll", "dxgi.dll", "version.dll"
     };
 
-    public const string DisabledSuffix = ".modexa-off";
+    public const string DisabledSuffix = ".disabled";
 
     /// <summary>What the game folder looks like to a "clean launch" switch.</summary>
     public enum State
@@ -35,7 +35,7 @@ public static class CleanLaunchService
 
     /// <summary>"Clean" means the loaders were put aside — not merely that there are none.</summary>
     public static bool IsCleanLaunchEnabled(string gameFolder) => GetState(gameFolder) == State.Clean;
-    /// <summary>Disable all mods for the next launch (rename loaders to .off).</summary>
+    /// <summary>Disable all mods for the next launch (rename loaders to .disabled).</summary>
     public static void EnableCleanLaunch(string gameFolder)
     {
         foreach (var dll in LoaderDlls)
@@ -54,7 +54,7 @@ public static class CleanLaunchService
         }
     }
 
-    /// <summary>Re-enable mods (restore loader DLLs from .off).</summary>
+    /// <summary>Re-enable mods (restore loader DLLs from .disabled).</summary>
     public static void DisableCleanLaunch(string gameFolder)
     {
         foreach (var dll in LoaderDlls)

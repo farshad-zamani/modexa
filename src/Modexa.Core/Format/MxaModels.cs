@@ -5,7 +5,7 @@ namespace Modexa.Core.Format;
 /// <summary>How a packaged mod is installed.</summary>
 public enum MxaModType
 {
-    /// <summary>Add-on pack: a dlc.rpf registered in dlclist.xml (needs the RPF engine).</summary>
+    /// <summary>Add-on pack: a dlc.rpf registered in dlclist.xml.</summary>
     Addon = 0,
     /// <summary>Loose/copy-paste files placed at mapped destinations in the game folder.</summary>
     Loose = 1,
@@ -36,6 +36,38 @@ public sealed class MxaInfo
 
     /// <summary>Optional hint shown in the license prompt (e.g. order #, where to find the key).</summary>
     [JsonPropertyName("licenseHint")] public string? LicenseHint { get; set; }
+
+    /// <summary>
+    /// A picture of the mod (PNG, JPG, GIF or BMP, Base64), shown while the mod is installed and in its lists — like the icon of an OpenIV
+    /// package. Public on purpose: it is promotion art, not content. Optional.
+    /// </summary>
+    [JsonPropertyName("icon")] public string? Icon { get; set; }
+
+    /// <summary>The biggest picture a package may carry (it lives in the header, which is read before anything is installed).</summary>
+    public const int MaxIconBytes = 600 * 1024;
+
+    /// <summary>The picture's bytes, or null when there is none or it isn't a picture of an accepted kind and size.</summary>
+    [JsonIgnore]
+    public byte[]? IconBytes
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Icon)) return null;
+            try
+            {
+                byte[] b = Convert.FromBase64String(Icon);
+                return b.Length is > 0 and <= MaxIconBytes && LooksLikePicture(b) ? b : null;
+            }
+            catch { return null; }
+        }
+    }
+
+    /// <summary>Does this start like a PNG, JPEG, GIF or BMP file?</summary>
+    public static bool LooksLikePicture(ReadOnlySpan<byte> b)
+        => b.Length > 8 && ((b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47)
+                            || (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF)
+                            || (b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46)
+                            || (b[0] == 0x42 && b[1] == 0x4D));
 
     [JsonIgnore] public int FormatVersion { get; set; }
 }

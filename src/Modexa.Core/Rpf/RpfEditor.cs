@@ -787,7 +787,7 @@ public sealed class RpfEditor : IDisposable
         var l = BuildLayout(structural: true);
         var files = l.Order.OfType<FileNode>().OrderBy(f => f.Block).ToList();
         var oldBlocks = files.ToDictionary(f => f, f => f.Block);
-        string tmp = _path + ".modexa-compact";
+        string tmp = _path + ".tmp";
         try
         {
             using (var src = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan))

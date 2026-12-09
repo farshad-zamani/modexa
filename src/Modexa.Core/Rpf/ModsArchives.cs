@@ -127,7 +127,7 @@ public static class ModsArchives
                 EnsureSpace(dest, size);
 
                 backup.TrackBeforeWrite(modsRel);
-                string tmp = dest + ".modexa-tmp";
+                string tmp = dest + ".tmp";
                 try
                 {
                     CopyWithProgress(src, tmp, size, progress, copied, ct);

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 
 namespace Modexa.Core.Games;
@@ -27,6 +27,8 @@ public sealed record SimpleGame(
         if (VersionExe == null) return null;
         // Cyberpunk's mods are made for a patch (2.31), not for the exe's build number.
         if (Id == GameId.Cyberpunk2077) return CyberpunkPatch.Detect(folder);
+        // GTA IV: the exact build matters (only the Complete Edition 1.2.0.59 is supported), read as four numbers.
+        if (Id == GameId.GtaIV) return Gta4.VersionText(folder);
         try
         {
             string exe = Path.Combine(folder, VersionExe);

@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.RegularExpressions;
 using Modexa.Core.Engine;
 using Modexa.Core.Format;
@@ -6,46 +6,6 @@ using Modexa.Core.Games;
 using Modexa.Core.Prepare;
 
 namespace Modexa.Core.Install;
-
-/// <summary>What was found in something a user gave for Cyberpunk 2077.</summary>
-public enum CpPlanKind
-{
-    /// <summary>Mods to install (<see cref="CpModPlan.Items"/>).</summary>
-    Ready,
-    /// <summary>Nothing in it looks like a Cyberpunk 2077 mod.</summary>
-    NoMods,
-    /// <summary>The mod is made for other patches than the game's.</summary>
-    WrongVersion,
-    /// <summary>The mod has a version per patch and the game's patch isn't known: ask the user.</summary>
-    NeedsPatch
-}
-
-/// <summary>One mod found: a folder of files that go into the game folder as they are.</summary>
-public sealed class CpModItem
-{
-    public string Title { get; init; } = "";
-    /// <summary>Where it sits in what the user gave (for the list), or null when it is the top.</summary>
-    public string? Location { get; init; }
-    /// <summary>The patch it is made for, or null when it doesn't name one.</summary>
-    public string? Version { get; init; }
-    /// <summary>The file or folder it came from (shown in the installed list).</summary>
-    public string SourceName { get; set; } = "";
-    public string SourcePath { get; set; } = "";
-    /// <summary>Each file and where it goes (game-relative).</summary>
-    public List<(string Source, string Dest)> Files { get; init; } = new();
-
-    /// <summary>The game folders it adds to ("archive", "r6", "red4ext"…).</summary>
-    public IReadOnlyList<string> Folders => Files.Select(f => f.Dest.Split('\\')[0]).Distinct(StringComparer.OrdinalIgnoreCase)
-        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
-}
-
-public sealed class CpModPlan
-{
-    public CpPlanKind Kind { get; set; }
-    public List<CpModItem> Items { get; } = new();
-    /// <summary>The patches the mod names (to tell the user which ones it is for).</summary>
-    public List<string> Versions { get; } = new();
-}
 
 /// <summary>
 /// Cyberpunk 2077 mods (free, every edition). Most are copy-and-paste: the mod holds folders that
@@ -58,13 +18,9 @@ public static class CyberpunkMods
     /// <summary>Folders the game itself has at its top (a mod's own folder of these goes in as it is).</summary>
     private static readonly string[] Roots = { "archive", "bin", "engine", "mods", "r6", "red4ext" };
 
-    /// <summary>The password of the WTMod.com downloads (tried quietly; anything else is asked for).</summary>
-    private static readonly string[] KnownPasswords = { "WTMod.com" };
+    public static readonly string[] ArchiveExtensions = GameMods.ArchiveExtensions;
 
-    public static readonly string[] ArchiveExtensions = { ".zip", ".rar", ".7z" };
-
-    public static bool IsArchive(string path)
-        => File.Exists(path) && ArchiveExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
+    public static bool IsArchive(string path) => GameMods.IsArchive(path);
 
     // ---- reading -------------------------------------------------------------------------------------
 
@@ -75,59 +31,7 @@ public static class CyberpunkMods
     /// </summary>
     public static string Unpack(string path, string workDir, IProgress<int>? progress = null,
         Func<string, string?>? askPassword = null, CancellationToken ct = default)
-    {
-        if (Directory.Exists(path)) return path;
-        string dir = Path.Combine(workDir, "cp-" + Guid.NewGuid().ToString("N")[..8]);
-        UnpackWithPassword(path, dir, progress, askPassword, ct);
-
-        // Archives inside (and no mod folders at the top): unpack them next to themselves, then read.
-        if (Scan(dir).Count == 0)
-            foreach (var inner in Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Where(IsArchive).ToList())
-            {
-                string target = Path.Combine(Path.GetDirectoryName(inner)!, Path.GetFileNameWithoutExtension(inner));
-                try { UnpackWithPassword(inner, target, null, askPassword, ct); File.Delete(inner); }
-                catch (OperationCanceledException) { throw; }
-                catch { TryDelete(target); }
-            }
-        return dir;
-    }
-
-    private static void UnpackWithPassword(string archive, string dir, IProgress<int>? progress, Func<string, string?>? askPassword, CancellationToken ct)
-    {
-        if (!BundleArchive.IsEncrypted(archive)) { Extract(archive, dir, null, progress, ct); return; }
-        foreach (var pw in KnownPasswords)
-            if (TryExtract(archive, dir, pw, progress, ct)) return;
-        string name = Path.GetFileName(archive);
-        while (askPassword?.Invoke(name) is { Length: > 0 } entered)
-        {
-            if (TryExtract(archive, dir, entered, progress, ct)) return;
-            name = Path.GetFileName(archive) + "\n" + I18n.Loc.Instance["Raw_WrongPassword"];
-        }
-        throw new ModInstallException(ModInstallException.BadPackage, I18n.Loc.Instance.Format("Raw_NeedsPassword", Path.GetFileName(archive)));
-    }
-
-    private static bool TryExtract(string archive, string dir, string password, IProgress<int>? progress, CancellationToken ct)
-    {
-        try { Extract(archive, dir, password, progress, ct); return true; }
-        catch (OperationCanceledException) { throw; }
-        catch { TryDelete(dir); return false; } // a wrong password leaves garbage behind
-    }
-
-    private static void Extract(string archive, string dir, string? password, IProgress<int>? progress, CancellationToken ct)
-    {
-        string root = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        Directory.CreateDirectory(root);
-        BundleArchive.Extract(archive, password, key =>
-        {
-            string full = Path.GetFullPath(Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar)));
-            return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full : null; // never outside the work folder
-        }, progress, ct);
-    }
-
-    private static void TryDelete(string dir)
-    {
-        try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
-    }
+        => GameMods.Unpack(path, workDir, d => Scan(d).Count > 0, progress, askPassword, ct);
 
     // ---- what is in it -------------------------------------------------------------------------------
 
@@ -170,7 +74,7 @@ public static class CyberpunkMods
     }
 
     /// <summary>A path that must never be written by a mod (the game's own programs and base archives).</summary>
-    internal static bool IsProtected(string dest)
+    public static bool IsProtected(string dest)
     {
         string d = dest.Replace('/', '\\');
         return d.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
@@ -211,12 +115,12 @@ public static class CyberpunkMods
     /// </summary>
     /// <param name="dir">The folder to read (see <see cref="Unpack"/>).</param>
     /// <param name="title">Name for a mod that sits at the very top (the file's or folder's name).</param>
-    public static CpModPlan Plan(string dir, string title, string? gamePatch)
+    public static GameModPlan Plan(string dir, string title, string? gamePatch)
     {
-        var plan = new CpModPlan();
+        var plan = new GameModPlan();
         var candidates = Scan(dir).Where(c => c.Files.All(f => !IsProtected(f.Dest))).ToList();
         // A mod that touches the game's own programs or base archives isn't one we are sure about.
-        if (candidates.Count == 0) { plan.Kind = CpPlanKind.NoMods; return plan; }
+        if (candidates.Count == 0) { plan.Kind = GameModPlanKind.NoMods; return plan; }
 
         // The patch each folder is made for. A trailing version counts when its siblings (same parent)
         // differ only in that — "A For v2.5" / "A For v2.31" / "B v1.0" is one mod in two builds.
@@ -232,7 +136,7 @@ public static class CyberpunkMods
             plan.Versions.Add(v!);
 
         bool versioned = tags.Values.Any(v => v != null);
-        if (versioned && string.IsNullOrWhiteSpace(gamePatch)) { plan.Kind = CpPlanKind.NeedsPatch; return plan; }
+        if (versioned && string.IsNullOrWhiteSpace(gamePatch)) { plan.Kind = GameModPlanKind.NeedsPatch; return plan; }
 
         var chosen = new List<Candidate>();
         foreach (var c in candidates)
@@ -240,22 +144,23 @@ public static class CyberpunkMods
             string? v = tags[c];
             if (v == null || CyberpunkPatch.Same(v, gamePatch)) chosen.Add(c);
         }
-        if (chosen.Count == 0) { plan.Kind = CpPlanKind.WrongVersion; return plan; }
+        if (chosen.Count == 0) { plan.Kind = GameModPlanKind.WrongVersion; return plan; }
 
         foreach (var c in chosen)
         {
             string last = LastSegment(c.Prefix);
             string? v = tags[c];
             string name = c.Prefix.Length == 0 ? title : v != null ? NameOf(c.Prefix) : last;
-            plan.Items.Add(new CpModItem
+            plan.Items.Add(new GameModItem
             {
                 Title = name,
                 Location = c.Prefix.Length == 0 ? null : c.Prefix,
                 Version = v,
+                BaseDir = c.Prefix.Length == 0 ? Path.GetFullPath(dir) : Path.GetFullPath(Path.Combine(dir, c.Prefix.Replace('/', '\\'))),
                 Files = c.Files
             });
         }
-        plan.Kind = CpPlanKind.Ready;
+        plan.Kind = GameModPlanKind.Ready;
         return plan;
     }
 
@@ -273,40 +178,6 @@ public static class CyberpunkMods
     // ---- installing ----------------------------------------------------------------------------------
 
     /// <summary>Copies the mod's files into the game folder, recording each so the mod can be removed exactly.</summary>
-    public static ModInstallRecord Install(CpModItem item, string gameFolder, IProgress<OivProgress>? progress = null)
-    {
-        if (!Directory.Exists(gameFolder)) throw new DirectoryNotFoundException(gameFolder);
-        var record = new ModInstallRecord
-        {
-            Name = item.Title,
-            ModType = MxaModType.Loose,
-            Game = "Cp2077",
-            GameFolder = gameFolder,
-            Source = item.SourceName,
-            SourcePath = item.SourcePath,
-            Version = item.Version
-        };
-
-        string root = Path.GetFullPath(gameFolder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        long total = item.Files.Sum(f => new FileInfo(f.Source).Length), done = 0;
-        try
-        {
-            foreach (var (source, dest) in item.Files)
-            {
-                if (IsProtected(dest)) throw new ModInstallException(ModInstallException.Unsupported, $"Refused destination: {dest}");
-                if (!Path.GetFullPath(Path.Combine(gameFolder, dest)).StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                    throw new ModInstallException(ModInstallException.Unsupported, $"Refused destination: {dest}");
-                progress?.Report(new OivProgress(done, total, dest));
-                LooseFileInstaller.CopyTracked(record, source, dest);
-                done += new FileInfo(source).Length;
-            }
-            progress?.Report(new OivProgress(total, total, null));
-        }
-        catch
-        {
-            LooseFileInstaller.Uninstall(record); // never leave a half-installed mod behind
-            throw;
-        }
-        return record;
-    }
+    public static ModInstallRecord Install(GameModItem item, string gameFolder, IProgress<OivProgress>? progress = null)
+        => GameMods.Install(item, gameFolder, "Cp2077", IsProtected, progress);
 }

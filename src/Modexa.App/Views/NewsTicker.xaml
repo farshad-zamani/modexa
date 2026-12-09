@@ -1,0 +1,32 @@
+<UserControl x:Class="Modexa.App.Views.NewsTicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:i18n="clr-namespace:Modexa.Core.I18n;assembly=Modexa.Core">
+    <!-- The latest articles of the mod site, sliding like the crawl of a news channel. Each one is a link.
+         Hidden while the site has nothing to show. -->
+    <Border x:Name="Bar" Height="34" Visibility="Collapsed"
+            Background="{DynamicResource Bg.Panel}" BorderBrush="{DynamicResource Stroke.Subtle}" BorderThickness="0,0,0,1">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Background="{DynamicResource Accent.Soft}" Padding="16,0" BorderBrush="{DynamicResource Stroke.Accent}" BorderThickness="0,0,1,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="LiveDot" Width="7" Height="7" Fill="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                    <TextBlock Margin="9,0,0,0" FontFamily="{DynamicResource Font.Hud}" FontWeight="Bold" FontSize="12.5"
+                               Foreground="{DynamicResource Accent}" VerticalAlignment="Center"
+                               Text="{Binding [News_Label], Source={x:Static i18n:Loc.Instance}}"/>
+                </StackPanel>
+            </Border>
+            <!-- The crawl always moves in its own direction, whatever the page's flow. -->
+            <Canvas x:Name="Track" Grid.Column="1" ClipToBounds="True" FlowDirection="LeftToRight" Background="Transparent"
+                    SizeChanged="Track_SizeChanged" MouseEnter="Track_MouseEnter" MouseLeave="Track_MouseLeave">
+                <!-- The mover slides (always left-to-right space); the strip inside lays the articles out in the language's direction. -->
+                <Border x:Name="Mover" Height="34">
+                    <StackPanel x:Name="Strip" Orientation="Horizontal" Height="34"/>
+                </Border>
+            </Canvas>
+        </Grid>
+    </Border>
+</UserControl>

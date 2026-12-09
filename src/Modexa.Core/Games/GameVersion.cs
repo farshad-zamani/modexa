@@ -54,7 +54,7 @@ public sealed record GameVersion(GameEdition Edition, int Build, string FileVers
     }
 
     /// <summary>SHA-256 of the main executable — used to pick the exact prerequisite bundle and to
-    /// flag cracked/patched executables. Returns null if it cannot be read.</summary>
+    /// flag modified game files. Returns null if it cannot be read.</summary>
     public static string? HashExecutable(string gameFolder)
     {
         try

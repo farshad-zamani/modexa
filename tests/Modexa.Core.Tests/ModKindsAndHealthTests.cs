@@ -152,3 +152,27 @@ public class ModKindsAndHealthTests : IDisposable
         Assert.Equal(CleanLaunchService.State.Modded, CleanLaunchService.GetState(_game));
     }
 }
+
+public class ModPictureTests
+{
+    [Fact]
+    public void A_mods_picture_is_kept_with_its_record_so_the_lists_can_show_it()
+    {
+        var record = new Modexa.Core.Install.ModInstallRecord { Name = "Pic" };
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+        Modexa.Core.Install.ModBackups.SaveIcon(record, png);
+        Assert.NotNull(record.IconFile);
+        Assert.Equal(png, System.IO.File.ReadAllBytes(record.IconFile!));
+        var none = new Modexa.Core.Install.ModInstallRecord { Name = "None" };
+        Modexa.Core.Install.ModBackups.SaveIcon(none, null);
+        Assert.Null(none.IconFile);
+    }
+
+    [Fact]
+    public void Only_pictures_of_accepted_kinds_are_taken_from_a_package_header()
+    {
+        Assert.Null(new Modexa.Core.Format.MxaInfo { Icon = Convert.ToBase64String(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }) }.IconBytes);
+        Assert.Null(new Modexa.Core.Format.MxaInfo { Icon = "not base64 at all" }.IconBytes);
+        Assert.NotNull(new Modexa.Core.Format.MxaInfo { Icon = Convert.ToBase64String(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0 }) }.IconBytes); // JPEG start
+    }
+}

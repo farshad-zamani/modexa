@@ -11,12 +11,17 @@ public partial class StepCard : UserControl
         DependencyProperty.Register(nameof(Title), typeof(string), typeof(StepCard), new PropertyMetadata(""));
     public static readonly DependencyProperty DescriptionProperty =
         DependencyProperty.Register(nameof(Description), typeof(string), typeof(StepCard), new PropertyMetadata(""));
+    public static readonly DependencyProperty CreatorProperty =
+        DependencyProperty.Register(nameof(Creator), typeof(string), typeof(StepCard),
+            new PropertyMetadata("", (d, e) => ((StepCard)d).CreatorText.Visibility = string.IsNullOrEmpty(e.NewValue as string) ? Visibility.Collapsed : Visibility.Visible));
     public static readonly DependencyProperty ActionTextProperty =
         DependencyProperty.Register(nameof(ActionText), typeof(string), typeof(StepCard), new PropertyMetadata(""));
 
     public string Glyph { get => (string)GetValue(GlyphProperty); set => SetValue(GlyphProperty, value); }
     public string Title { get => (string)GetValue(TitleProperty); set => SetValue(TitleProperty, value); }
     public string Description { get => (string)GetValue(DescriptionProperty); set => SetValue(DescriptionProperty, value); }
+    /// <summary>A very small line under the description (e.g. "Creator: FarsiSaz"); empty = none.</summary>
+    public string Creator { get => (string)GetValue(CreatorProperty); set => SetValue(CreatorProperty, value); }
     public string ActionText { get => (string)GetValue(ActionTextProperty); set => SetValue(ActionTextProperty, value); }
 
     public event RoutedEventHandler? Click;

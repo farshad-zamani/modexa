@@ -1,0 +1,35 @@
+<UserControl x:Class="Modexa.App.Views.GameTabBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:i18n="clr-namespace:Modexa.Core.I18n;assembly=Modexa.Core">
+    <!-- The three tabs of a game's page: prepare for mods / installed mods / suggested mods. -->
+    <Border BorderBrush="{DynamicResource Stroke.Subtle}" BorderThickness="0,0,0,1">
+        <StackPanel Orientation="Horizontal">
+            <RadioButton x:Name="TabPrepare" Style="{StaticResource TabButton}" Tag="0" Checked="Tab_Checked" IsChecked="True">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Icon}" FontSize="15" Text="&#xE945;" VerticalAlignment="Center"/>
+                    <TextBlock Margin="9,0,0,0" VerticalAlignment="Center"
+                               Text="{Binding [Tab_Prepare], Source={x:Static i18n:Loc.Instance}}"/>
+                </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="TabMods" Style="{StaticResource TabButton}" Checked="Tab_Checked" Tag="1">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Icon}" FontSize="15" Text="&#xE7B8;" VerticalAlignment="Center"/>
+                    <TextBlock Margin="9,0,0,0" VerticalAlignment="Center"
+                               Text="{Binding [Tab_Mods], Source={x:Static i18n:Loc.Instance}}"/>
+                    <Border x:Name="ModsCount" Style="{StaticResource Chip}" Margin="9,0,0,0" MinHeight="20" Padding="7,0" Visibility="Collapsed">
+                        <TextBlock x:Name="ModsCountText" FlowDirection="LeftToRight" NumberSubstitution.Substitution="European"
+                                   FontFamily="{DynamicResource Font.En.Hud}" FontSize="12" VerticalAlignment="Center"/>
+                    </Border>
+                </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="TabSuggested" Style="{StaticResource TabButton}" Checked="Tab_Checked" Tag="2">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Icon}" FontSize="15" Text="&#xE734;" VerticalAlignment="Center"/>
+                    <TextBlock Margin="9,0,0,0" VerticalAlignment="Center"
+                               Text="{Binding [Tab_Suggested], Source={x:Static i18n:Loc.Instance}}"/>
+                </StackPanel>
+            </RadioButton>
+        </StackPanel>
+    </Border>
+</UserControl>

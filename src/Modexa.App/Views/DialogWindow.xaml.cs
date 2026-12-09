@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Input;
 using Modexa.App.Services;
 using Modexa.Core.I18n;
@@ -197,10 +197,12 @@ public partial class DialogWindow : Window
     /// what goes where (<paramref name="Targets"/>), and whether it can be ticked. <paramref name="Checked"/>
     /// null = the list decides. <paramref name="PlaceRequired"/>: ticking it asks where it goes (under it);
     /// <paramref name="CanPlace"/>: a small edit button lets the user give another place.
+    /// <paramref name="PlaceChoices"/>: the places offered (label, game-relative folder; "\\" = the game folder) instead of
+    /// the default ones; a "type a path" choice always follows them.
     /// </summary>
     public sealed record CheckItem(string Label, string? Detail = null, bool Enabled = true, bool? Checked = null, string? Badge = null,
         string? Location = null, IReadOnlyList<(string Name, string Destination)>? Targets = null,
-        bool PlaceRequired = false, bool CanPlace = false);
+        bool PlaceRequired = false, bool CanPlace = false, IReadOnlyList<(string Label, string Value)>? PlaceChoices = null);
 
     /// <summary>What the user chose in <see cref="ChooseList"/>: the ticked items and, per item, a place given.</summary>
     public sealed record ChooseResult(List<int> Picked, Dictionary<int, string> Places);
@@ -211,7 +213,7 @@ public partial class DialogWindow : Window
 
     /// <summary>
     /// A list of mods to choose from (e.g. what a file holds). With several choices nothing is ticked
-    /// at first, a "Select all" box and a count are on top; a single choice is shown on its own, without
+    /// at first (unless an item says <see cref="CheckItem.Checked"/>), a "Select all" box and a count are on top; a single choice is shown on its own, without
     /// a tick box. Items that can't be ticked show their reason. Returns null when cancelled.
     /// </summary>
     public static ChooseResult? ChooseList(string title, string message, IReadOnlyList<CheckItem> items, string primaryText, byte[]? image = null)
@@ -282,7 +284,7 @@ public partial class DialogWindow : Window
                 chip.Child = t;
                 titleLine.Children.Add(chip);
             }
-            PlacePicker? picker = item.Enabled && (item.PlaceRequired || item.CanPlace) ? new PlacePicker(dlg) : null;
+            PlacePicker? picker = item.Enabled && (item.PlaceRequired || item.CanPlace) ? new PlacePicker(dlg, item.PlaceChoices) : null;
             if (picker != null && item.CanPlace && !item.PlaceRequired)
             {
                 // Quiet edit button: only for when the user sees a mod going to the wrong place.
@@ -439,22 +441,25 @@ public partial class DialogWindow : Window
         public event Action? Changed;
         public bool IsShown => Root.Visibility == Visibility.Visible;
 
-        public PlacePicker(DialogWindow dlg)
+        public PlacePicker(DialogWindow dlg, IReadOnlyList<(string Label, string Value)>? choices = null)
         {
             var label = new System.Windows.Controls.TextBlock { Text = Loc.Instance["Raw_Place_Label"], FontSize = 12.5, Margin = new Thickness(0, 0, 0, 6) };
             label.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "Text.Secondary");
             _choice = new System.Windows.Controls.ComboBox { MinWidth = 260, HorizontalAlignment = HorizontalAlignment.Left };
-            _choice.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = Loc.Instance["Raw_Place_Game"], Tag = "\\" });
-            _choice.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = Loc.Instance["Raw_Place_Scripts"], Tag = "scripts" });
+            // The default places are GTA V's; a game that gives its own places also has its own hint for a typed path.
+            string hintKey = choices == null ? "Raw_Place_Hint" : "Mods_Place_Hint";
+            choices ??= new[] { (Loc.Instance["Raw_Place_Game"], "\\"), (Loc.Instance["Raw_Place_Scripts"], "scripts") };
+            foreach (var (text, folder) in choices)
+                _choice.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = text, Tag = folder });
             _choice.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = Loc.Instance["Raw_Place_Custom"], Tag = null });
             _text = new System.Windows.Controls.TextBox
             {
                 Style = (Style)dlg.FindResource("InputBox"), FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 8, 0, 0),
-                Visibility = Visibility.Collapsed, ToolTip = Loc.Instance["Raw_Place_Hint"]
+                Visibility = Visibility.Collapsed, ToolTip = Loc.Instance[hintKey]
             };
             var hint = new System.Windows.Controls.TextBlock
             {
-                Text = Loc.Instance["Raw_Place_Hint"], FontSize = 11.5, Margin = new Thickness(2, 4, 0, 0), TextWrapping = TextWrapping.Wrap,
+                Text = Loc.Instance[hintKey], FontSize = 11.5, Margin = new Thickness(2, 4, 0, 0), TextWrapping = TextWrapping.Wrap,
                 FlowDirection = FlowDirection.LeftToRight, Visibility = Visibility.Collapsed
             };
             hint.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "Text.Muted");

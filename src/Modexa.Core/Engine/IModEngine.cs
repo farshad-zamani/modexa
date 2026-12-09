@@ -4,15 +4,10 @@ using Modexa.Core.Licensing;
 namespace Modexa.Core.Engine;
 
 /// <summary>
-/// Contract of the license-gated engine module (Modexa.Support.dll). The public app contains NO
-/// package crypto, RPF writer, OIV importer or add-on installer — those live only in the module,
-/// which the server hands out after verifying a license. A patched Free exe therefore has nothing
-/// to unlock: without a genuine license there is no code that can install paid content.
-///
-/// The server builds the module in two flavors from the same source:
-///   * Plus — installs the client's own .mxa packages (<see cref="IModEngine"/> only).
-///   * Pro  — additionally installs arbitrary third-party mods (<see cref="IProModEngine"/>).
-/// A Plus module physically lacks the Pro code, so flipping a tier flag in the app gains nothing.
+/// Contract between the app and the module that is added after a license is verified. The Free app
+/// holds only this contract; everything behind it ships with the licensed editions.
+///   * <see cref="IModEngine"/> — Plus.
+///   * <see cref="IProModEngine"/> — Pro.
 /// </summary>
 public interface IModEngine
 {
@@ -22,17 +17,14 @@ public interface IModEngine
     /// <summary><see cref="LicenseTier.Plus"/> or <see cref="LicenseTier.Pro"/>.</summary>
     LicenseTier Flavor { get; }
 
-    /// <summary>
-    /// Decrypts a .mxa with its server-issued content key and installs it (loose files, add-on pack
-    /// + dlclist registration, or embedded OIV). Throws <see cref="ModInstallException"/>.
-    /// </summary>
+    /// <summary>Installs a purchased .mxa with the key issued for its product. Throws <see cref="ModInstallException"/>.</summary>
     ModInstallRecord InstallPackage(string mxaPath, byte[] contentKey, string gameFolder, string game, string workDir,
         IProgress<EngineProgress>? progress = null);
 
-    /// <summary>Reverts an install: restores originals, deletes created files, unregisters add-ons.</summary>
+    /// <summary>Reverts an install.</summary>
     void Uninstall(ModInstallRecord record);
 
-    /// <summary>True when the game has an OPEN mods\update\update.rpf (add-ons can be registered).</summary>
+    /// <summary>True when the game is ready for add-ons.</summary>
     bool IsAddonReady(string gameFolder);
 
     /// <summary>
@@ -47,14 +39,14 @@ public interface IModEngine
     /// <summary>An installed mod is about to be removed.</summary>
     void Removing(ModInstallRecord record);
 
-    /// <summary>Are the files of a purchased mod still in the game? (The engine knows where it keeps them.)</summary>
+    /// <summary>Are the files of a purchased mod still in the game?</summary>
     InstallHealth CheckHealth(ModInstallRecord record);
 
     /// <summary>Checks the licenses of the installed purchased mods with the shop: one notice per product.</summary>
     IReadOnlyList<ProductNotice> CheckLicenses(LicenseCheckRequest request);
 }
 
-/// <summary>Pro-only capabilities (present only in the Pro build of the module).</summary>
+/// <summary>Pro capabilities.</summary>
 public interface IProModEngine : IModEngine
 {
     /// <summary>Lists what a mod the user gave holds (nothing is installed).</summary>
@@ -64,11 +56,7 @@ public interface IProModEngine : IModEngine
     /// <summary>Installs one listed item of kind <see cref="ModPlanKind.Mod"/>.</summary>
     ModInstallRecord Install(ModPlan plan, ModPlanItem item, string gameFolder, string game);
 
-    /// <summary>
-    /// Installs an item into the place the user gives (as the mod's author describes it): an item of
-    /// kind <see cref="ModPlanKind.Manual"/>, or a <see cref="ModPlanKind.Mod"/> the user places
-    /// elsewhere. Throws <see cref="ModInstallException"/> when that place is not certain.
-    /// </summary>
+    /// <summary>Installs an item into the place the user gives. Throws <see cref="ModInstallException"/> when that place is not certain.</summary>
     ModInstallRecord InstallAt(ModPlan plan, ModPlanItem item, string place, string gameFolder, string game);
 }
 
@@ -119,11 +107,11 @@ public sealed class ProductNotice
 /// <summary>What a listed item is, for the app.</summary>
 public enum ModPlanKind
 {
-    /// <summary>An OpenIV package (installed by the app's own package installer).</summary>
+    /// <summary>An OpenIV package (installed by the app).</summary>
     Package,
     /// <summary>A Modexa package (.mxa).</summary>
     Licensed,
-    /// <summary>A mod the engine installs.</summary>
+    /// <summary>A mod listed for installing.</summary>
     Mod,
     /// <summary>Files whose place the user gives by hand.</summary>
     Manual,
@@ -148,9 +136,9 @@ public sealed class ModPlanItem
     public IReadOnlyList<ModPlanTarget> Targets { get; init; } = Array.Empty<ModPlanTarget>();
     /// <summary>The user may give another place for it (a small edit button).</summary>
     public bool CanPlace { get; init; }
-    /// <summary>Installing it needs the editable mods\update\update.rpf (made first, with progress).</summary>
+    /// <summary>Installing it needs the game's mods archive made first (with progress).</summary>
     public bool NeedsModsArchive { get; init; }
-    /// <summary>The engine's own data about the item.</summary>
+    /// <summary>Data the module keeps about the item.</summary>
     public object? Tag { get; init; }
 }
 

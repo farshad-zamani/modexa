@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -53,8 +53,23 @@ public sealed class OivResult
 /// </summary>
 public readonly record struct OivProgress(long Done, long Total, string? Current, bool Copying = false);
 
+/// <summary>Which game's layout a package is installed with.</summary>
+public enum OivLayout
+{
+    /// <summary>GTA V: game files go to the mods folder, archives are RPF7.</summary>
+    Gta5,
+    /// <summary>GTA IV: loose files only (a package that edits the game's IMG archives is refused); with FusionFix the game's own files stay untouched.</summary>
+    Gta4
+}
+
 public sealed class OivApplyOptions
 {
+    /// <summary>The game the package is installed into (default GTA V).</summary>
+    public OivLayout Layout { get; init; } = OivLayout.Gta5;
+
+    /// <summary>GTA IV: FusionFix is installed (its <c>update</c> folder takes game files, its <c>plugins</c> folder takes plugins).</summary>
+    public bool FusionFix { get; init; }
+
     /// <summary>
     /// Archives (normalized, e.g. "update/update.rpf") whose mods copy was just made from the game
     /// for this install: their files are still the game's own, so no backup copies are needed.
@@ -89,15 +104,15 @@ public static class OivInstaller
     public static bool IsPackageFile(string path) => OivPackage.IsPackageFile(path);
 
     /// <summary>Reads the package's metadata and which game archives it edits (no changes made).</summary>
-    public static OivPackageInfo Inspect(string path)
+    public static OivPackageInfo Inspect(string path, OivLayout layout = OivLayout.Gta5, bool fusionFix = false)
     {
         using var pkg = OivPackage.Open(path);
-        return Inspect(pkg);
+        return Inspect(pkg, layout, fusionFix);
     }
 
-    public static OivPackageInfo Inspect(OivPackage pkg)
+    public static OivPackageInfo Inspect(OivPackage pkg, OivLayout layout = OivLayout.Gta5, bool fusionFix = false)
     {
-        var ctx = new Ctx(pkg, Path.GetTempPath(), new ModInstallRecord(), new OivResult(), null);
+        var ctx = new Ctx(pkg, Path.GetTempPath(), new ModInstallRecord(), new OivResult(), null, layout, fusionFix);
         var ops = ctx.LoadOperations();
         var info = ctx.Info;
         info.Icon = pkg.TryReadAllBytes("icon.png");
@@ -111,12 +126,12 @@ public static class OivInstaller
                     break;
                 case "add" or "delete":
                     string dest = op.InnerText.Trim();
-                    if (dest.Length > 0) info.DiskTargets.Add(DiskRelative(dest));
+                    if (dest.Length > 0) info.DiskTargets.Add(DiskRelative(dest, layout, fusionFix));
                     if (op.Name.Equals("delete", StringComparison.OrdinalIgnoreCase)) info.Deletes++;
                     break;
                 case "xml" or "text":
                     string p = op.GetAttribute("path");
-                    if (p.Length > 0) info.DiskTargets.Add(DiskRelative(p));
+                    if (p.Length > 0) info.DiskTargets.Add(DiskRelative(p, layout, fusionFix));
                     break;
             }
         }
@@ -168,7 +183,7 @@ public static class OivInstaller
     public static OivResult Apply(OivPackage pkg, string gameFolder, ModInstallRecord record, OivApplyOptions? options = null)
     {
         var result = new OivResult();
-        var ctx = new Ctx(pkg, gameFolder, record, result, options?.Progress);
+        var ctx = new Ctx(pkg, gameFolder, record, result, options?.Progress, options?.Layout ?? OivLayout.Gta5, options?.FusionFix ?? false);
         record.GameFolder = gameFolder;
         record.ModType = MxaModType.Oiv;
         foreach (var a in options?.FreshArchives ?? Array.Empty<string>())
@@ -176,6 +191,9 @@ public static class OivInstaller
         try
         {
             var ops = ctx.LoadOperations();
+            // GTA IV's archives are IMG files, which Modexa can't edit: such a package is refused whole, before anything is changed.
+            if (ctx.Layout == OivLayout.Gta4 && ops.Any(o => o.Name.Equals("archive", StringComparison.OrdinalIgnoreCase)))
+                throw new ModInstallException(ModInstallException.Unsupported, I18n.Loc.Instance["Oiv_ImgUnsupported"]);
             if (!string.IsNullOrWhiteSpace(ctx.Info.Name)) record.Name = ctx.Info.Name;
             record.Version ??= ctx.Info.Version;
             record.Author ??= ctx.Info.Author;
@@ -245,19 +263,7 @@ public static class OivInstaller
 
     /// <summary>Keeps the package icon next to the mod's backups (shown in the installed lists).</summary>
     private static void SaveIcon(OivPackage pkg, ModInstallRecord record)
-    {
-        try
-        {
-            var icon = pkg.TryReadAllBytes("icon.png");
-            if (icon == null || icon.Length == 0 || icon.Length > 2 * 1024 * 1024) return;
-            string dir = ModBackups.DirFor(record);
-            AppPaths.EnsureDir(dir);
-            string file = Path.Combine(dir, "icon.png");
-            File.WriteAllBytes(file, icon);
-            record.IconFile = file;
-        }
-        catch { /* cosmetic */ }
-    }
+        => ModBackups.SaveIcon(record, pkg.TryReadAllBytes("icon.png"));
 
     // ---- package loading ---------------------------------------------------------------------
 
@@ -269,6 +275,8 @@ public static class OivInstaller
         public readonly OivResult Result;
         public readonly ArchiveEditRecorder Recorder;
         public readonly OivPackageInfo Info = new();
+        public readonly OivLayout Layout;
+        public readonly bool FusionFix;
         private readonly HashSet<string> _fresh = new(StringComparer.OrdinalIgnoreCase);
         private readonly IProgress<OivProgress>? _progress;
         private long _lastTick;
@@ -277,8 +285,11 @@ public static class OivInstaller
         public string? Current;
         public bool Copying;
 
-        public Ctx(OivPackage package, string gameFolder, ModInstallRecord record, OivResult result, IProgress<OivProgress>? progress)
+        public Ctx(OivPackage package, string gameFolder, ModInstallRecord record, OivResult result, IProgress<OivProgress>? progress,
+            OivLayout layout = OivLayout.Gta5, bool fusionFix = false)
         {
+            Layout = layout;
+            FusionFix = fusionFix;
             Package = package;
             GameFolder = Path.GetFullPath(gameFolder);
             Record = record;
@@ -317,7 +328,7 @@ public static class OivInstaller
                 var doc = Load(raw, "assembly.xml");
                 var pkg = doc.DocumentElement;
                 string target = pkg?.GetAttribute("target") ?? "";
-                if (target.Length > 0 && !target.Equals("Five", StringComparison.OrdinalIgnoreCase))
+                if (target.Length > 0 && !TargetFits(target, Layout))
                     throw new ModInstallException(ModInstallException.Unsupported, $"This OIV package is for another game ({target}).");
                 Info.Id = NullIfEmpty(pkg?.GetAttribute("id"));
                 ReadMetadata(pkg?.SelectSingleNode("metadata"));
@@ -425,7 +436,7 @@ public static class OivInstaller
         /// </summary>
         public string DiskTarget(string dest)
         {
-            string result = DiskRelative(dest);
+            string result = DiskRelative(dest, Layout, FusionFix);
             string full = Path.GetFullPath(Path.Combine(GameFolder, result));
             if (!full.StartsWith(GameFolder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
                 throw new ModInstallException(ModInstallException.BadPackage, $"Destination escapes the game folder: {dest}");
@@ -433,15 +444,39 @@ public static class OivInstaller
         }
     }
 
-    private static string DiskRelative(string dest)
+    private static string DiskRelative(string dest, OivLayout layout = OivLayout.Gta5, bool fusionFix = false)
     {
         string rel = dest.Replace('/', '\\').Trim().TrimStart('\\');
+        if (layout == OivLayout.Gta4) return Gta4Relative(rel, fusionFix);
         bool mods = false;
         if (rel.StartsWith("mods\\", StringComparison.OrdinalIgnoreCase)) { rel = rel[5..]; mods = true; }
         mods |= rel.StartsWith("update", StringComparison.OrdinalIgnoreCase)
                 || rel.StartsWith("x64", StringComparison.OrdinalIgnoreCase)
                 || rel.EndsWith(".rpf", StringComparison.OrdinalIgnoreCase);
         return mods ? Path.Combine("mods", rel) : rel;
+    }
+
+    /// <summary>
+    /// GTA IV: with FusionFix the game's own files (pc\, common\, TLAD\, TBoGT\) are never written — the package's version goes
+    /// to the same place under update\, which the game reads instead. Without it a "plugins" folder would not be read, so what the
+    /// package puts there goes next to the game exe.
+    /// </summary>
+    internal static string Gta4Relative(string rel, bool fusionFix)
+    {
+        int slash = rel.IndexOf('\\');
+        string first = (slash < 0 ? rel : rel[..slash]).ToLowerInvariant();
+        if (fusionFix && first is "pc" or "common" or "tlad" or "tbogt") return Path.Combine("update", rel);
+        if (!fusionFix && first == "plugins" && slash > 0) return rel[(slash + 1)..];
+        return rel;
+    }
+
+    /// <summary>Does the package's <c>target</c> name this game? (GTA V packages say "Five".)</summary>
+    private static bool TargetFits(string target, OivLayout layout)
+    {
+        bool five = target.Equals("Five", StringComparison.OrdinalIgnoreCase);
+        if (layout == OivLayout.Gta5) return five;
+        string t = target.ToLowerInvariant();
+        return !five && (t is "iv" or "gtaiv" or "gta4" or "gta iv" or "eflc" or "ep1" or "ep2" or "tlad" or "tbogt" || t.Contains("gta") && t.Contains("iv"));
     }
 
     private static bool IsTrue(string s) => bool.TryParse(s, out bool b) && b;
@@ -561,16 +596,23 @@ public static class OivInstaller
         string full = Path.Combine(ctx.GameFolder, rel);
         bool xml = op.Name.Equals("xml", StringComparison.OrdinalIgnoreCase);
         bool exists = File.Exists(full);
-        if (!exists && (xml || !IsTrue(op.GetAttribute("createIfNotExist"))))
+        // GTA IV with FusionFix: the edit goes to a copy under update\ made from the game's own file, which stays as it is.
+        string? seed = null;
+        if (!exists && ctx.Layout == OivLayout.Gta4)
+        {
+            string plain = Path.Combine(ctx.GameFolder, path.Replace('/', '\\').Trim().TrimStart('\\'));
+            if (!string.Equals(plain, full, StringComparison.OrdinalIgnoreCase) && File.Exists(plain)) seed = plain;
+        }
+        if (!exists && seed == null && (xml || !IsTrue(op.GetAttribute("createIfNotExist"))))
         {
             ctx.Result.Skipped.Add($"{op.Name} target not found: {path}");
             return;
         }
 
-        string original = exists ? ModBackups.ReadText(full) : "";
+        string original = exists ? ModBackups.ReadText(full) : seed != null ? ModBackups.ReadText(seed) : "";
         var journal = new EditJournal();
         string updated = xml ? ApplyXmlOps(op, original, ctx.Result, journal) : ApplyTextOps(op, original, journal);
-        if (updated == original && exists) return;
+        if (updated == original && (exists || seed != null)) return;
 
         var rec = LooseFileInstaller.Track(ctx.Record, rel);
         if (!rec.WasCreated) rec.Journal = Merge(rec.Journal, journal);

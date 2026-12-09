@@ -41,7 +41,7 @@
                            Margin="0,6,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="44"/>
                 <TextBlock x:Name="BodyText" Grid.Row="2" Style="{StaticResource Text.Desc}" FontSize="12.5"
                            Margin="0,5,0,0" TextWrapping="Wrap" TextTrimming="WordEllipsis"/>
-                <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,8,0,0">
+                <StackPanel x:Name="LinkRow" Grid.Row="3" Orientation="Horizontal" Margin="0,8,0,0">
                     <TextBlock x:Name="LinkText" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource Accent}"
                                VerticalAlignment="Center"
                                Text="{Binding [Promo_View], Source={x:Static i18n:Loc.Instance}}"/>

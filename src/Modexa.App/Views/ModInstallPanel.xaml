@@ -6,7 +6,7 @@
     <!-- "Install mods" section of a game page: drop zone / file picker, then everything installed
          into this game folder (mods and prepare steps) with an uninstall button each. -->
     <StackPanel>
-        <TextBlock Style="{StaticResource Display.H2}" Margin="0,32,0,0"
+        <TextBlock Style="{StaticResource Display.H2}" Margin="0,22,0,0"
                    Text="{Binding [Mods_Section_Title], Source={x:Static i18n:Loc.Instance}}"/>
         <TextBlock x:Name="SectionDesc" Style="{StaticResource Text.Desc}" Margin="0,4,0,14"/>
 

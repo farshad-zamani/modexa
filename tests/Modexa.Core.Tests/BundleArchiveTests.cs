@@ -69,7 +69,7 @@ public class BundleArchiveTests : IDisposable
     {
         string unpacked = CyberpunkMods.Unpack(Fixture, Path.Combine(_root, "work"), askPassword: _ => Password);
         var plan = CyberpunkMods.Plan(unpacked, "Example", "2.50");
-        Assert.Equal(CpPlanKind.Ready, plan.Kind);
+        Assert.Equal(GameModPlanKind.Ready, plan.Kind);
         string game = Path.Combine(_root, "game");
         string original = Path.Combine(game, "r6", "scripts", "sample.reds");
         Directory.CreateDirectory(Path.GetDirectoryName(original)!);

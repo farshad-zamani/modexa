@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -36,6 +36,11 @@ public sealed record GameTarget(GameId Id, string Folder, string Title, GameEdit
 {
     public bool IsGtaV => Id is GameId.GtaV or GameId.GtaVEnhanced;
     public bool IsCyberpunk => Id == GameId.Cyberpunk2077;
+    public bool IsGta4 => Id == GameId.GtaIV;
+    public bool IsRdr2 => Id == GameId.RedDeadRedemption2;
+
+    /// <summary>Games whose mods are read by their structure (archives, folders, mod files): free, every edition.</summary>
+    public bool UsesStructure => IsCyberpunk || IsGta4 || IsRdr2;
 
     /// <summary>The game key written into .mxa headers by the packer.</summary>
     public string MxaKey => Id switch
@@ -60,8 +65,8 @@ public sealed record GameTarget(GameId Id, string Folder, string Title, GameEdit
 ///   .oiv / .oivs (all tiers)  -> public OIV installer (read straight from the zip), fully recorded
 ///                                for an exact uninstall; several files are installed in name order
 ///                                (part 1, part 2, …) after one confirmation.
-///   .mxa (licensed)           -> license for THIS product -> engine module -> content key -> engine installs.
-///   any other mod (Pro)       -> Pro engine reads it, the user ticks what to install.
+///   .mxa (licensed)           -> license for THIS product -> licensed module -> key for the product -> install.
+///   any other mod (Pro)       -> the Pro module lists it, the user ticks what to install.
 ///   uninstall (all tiers)     -> <see cref="ModUninstaller"/> plays the install record back in reverse.
 ///
 /// UI prompts run on the UI thread; all file work runs on worker threads.
@@ -77,11 +82,20 @@ public static class ModInstallService
         ".meta", ".xml", ".dat", ".asi", ".dll", ".ini"
     };
 
-    /// <summary>What a game's page accepts: Modexa packages everywhere; on GTA V also OpenIV packages and (Pro) any mod; on Cyberpunk 2077 archives and folders.</summary>
+    /// <summary>Single files a structure-read mod may be (an ASI plugin, its settings, an IMG archive…): several dropped together are one mod.</summary>
+    public static readonly string[] StructureLooseExtensions = { ".asi", ".dll", ".ini", ".cfg", ".dat", ".xml", ".json", ".lua", ".img" };
+
+    /// <summary>
+    /// What a game's page accepts: Modexa packages everywhere; on GTA V also OpenIV packages and (Pro) any mod; on Cyberpunk 2077, Red Dead
+    /// Redemption 2 and GTA IV archives, folders and (not Cyberpunk) single mod files, and on GTA IV OpenIV packages.
+    /// </summary>
     public static bool IsInstallable(string path, GameTarget? target)
     {
         if (path.EndsWith(MxaFile.Extension, StringComparison.OrdinalIgnoreCase)) return true;
         if (target?.IsCyberpunk == true) return CyberpunkMods.IsArchive(path) || Directory.Exists(path);
+        if (target is { IsGta4: true } or { IsRdr2: true })
+            return GameMods.IsArchive(path) || Directory.Exists(path) || IsLooseStructure(path)
+                   || (target.IsGta4 && OivExtensions.Any(x => path.EndsWith(x, StringComparison.OrdinalIgnoreCase)));
         return (target?.IsGtaV ?? true)
                && (OivExtensions.Concat(RawExtensions).Concat(LooseExtensions).Any(x => path.EndsWith(x, StringComparison.OrdinalIgnoreCase))
                    || Directory.Exists(path));
@@ -103,6 +117,16 @@ public static class ModInstallService
         IProgress<InstallPhase>? phase, bool confirm)
     {
         var ordered = paths.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Path.GetFileName, NaturalComparer.Instance).ToList();
+        if (target.UsesStructure)
+        {
+            // Everything that isn't a Modexa package is read together and shown in one list.
+            var packages = ordered.Where(p => p.EndsWith(MxaFile.Extension, StringComparison.OrdinalIgnoreCase)).ToList();
+            var all = new List<ModResult>();
+            var others = ordered.Except(packages).ToList();
+            if (others.Count > 0) all.AddRange(await InstallStructuredAsync(others, target, owner, phase, confirm));
+            foreach (var m in packages) all.Add(await InstallAsync(m, target, owner, phase, confirm));
+            return all;
+        }
         var oivs = target.IsGtaV ? ordered.Where(OivInstaller.IsPackageFile).ToList() : new List<string>();
         // Several loose game files dropped together (adder.yft + adder.ytd) are one mod: one list, one place.
         var loose = target.IsGtaV ? ordered.Where(IsLoose).ToList() : new List<string>();
@@ -140,8 +164,8 @@ public static class ModInstallService
     {
         if (path.EndsWith(MxaFile.Extension, StringComparison.OrdinalIgnoreCase))
             return await InstallPackageAsync(path, target, owner, phase, confirm);
-        if (target.IsCyberpunk)
-            return await InstallCyberpunkAsync(path, target, owner, phase, confirm);
+        if (target.UsesStructure)
+            return Summarize(await InstallStructuredAsync(new[] { path }, target, owner, phase, confirm));
         if (!target.IsGtaV)
             return Fail("Mods_UnsupportedHere");
         if (OivInstaller.IsPackageFile(path))
@@ -155,15 +179,18 @@ public static class ModInstallService
         bool confirm = true)
     {
         if (!await GameProcess.EnsureClosedAsync(target.Folder)) return new() { new ModResult(false, "", Cancelled: true) };
-        // OpenIV packages install into the mods folder, which the game reads only once it is prepared for mods.
-        if (!await Task.Run(() => PrepareService.IsReadyForMods(target.Folder))) return new() { Fail("Mods_NeedsPrepared") };
+        // GTA V: OpenIV packages install into the mods folder, which the game reads only once it is prepared for mods.
+        if (!target.IsGta4 && !await Task.Run(() => PrepareService.IsReadyForMods(target.Folder))) return new() { Fail("Mods_NeedsPrepared") };
+        // GTA IV: the package's files go where FusionFix reads them (when it is installed); a package that edits IMG archives is refused.
+        var layout = target.IsGta4 ? OivLayout.Gta4 : OivLayout.Gta5;
+        bool fusion = target.IsGta4 && await Task.Run(() => Gta4.HasFusionFix(target.Folder));
 
         // 1) What each package says about itself (only assembly.xml is read: instant even for GBs).
         phase?.Report("Oiv_Reading");
         var items = new List<(string Path, OivPackageInfo Info)>();
         foreach (var path in paths)
         {
-            try { items.Add((path, await Task.Run(() => OivInstaller.Inspect(path)))); }
+            try { items.Add((path, await Task.Run(() => OivInstaller.Inspect(path, layout, fusion)))); }
             catch (Exception ex) when (ex is ModInstallException or IOException or InvalidDataException or UnauthorizedAccessException)
             {
                 return new() { new ModResult(false, Loc.Instance.Format("Oiv_Invalid", $"{Path.GetFileName(path)}: {ex.Message}")) };
@@ -193,8 +220,8 @@ public static class ModInstallService
         {
             phase?.Report(new InstallPhase(InstallPhase.Hide));
             var checks = items.Select(i => new DialogWindow.CheckItem(
-                // Each by its file name (what the user sees in the folder) and the folder it is in.
-                Path.GetFileName(i.Path) + (string.IsNullOrWhiteSpace(i.Info.Version) ? "" : "  ·  v" + i.Info.Version), null, Badge: "OIV",
+                // Each by its file name (what the user sees in the folder) and the folder it is in. Several files given: all ticked.
+                Path.GetFileName(i.Path) + (string.IsNullOrWhiteSpace(i.Info.Version) ? "" : "  ·  v" + i.Info.Version), null, Checked: true, Badge: "OIV",
                 Location: ShortFolder(Path.GetDirectoryName(Path.GetFullPath(i.Path))))).ToList();
             var picked = DialogWindow.ChooseMany(Loc.Instance["Oiv_Choose_Title"], Loc.Instance.Format("Oiv_Choose_Many", items.Count, target.Title),
                 checks, Loc.Instance["Common_Install"], image: items[0].Info.Icon);
@@ -268,7 +295,7 @@ public static class ModInstallService
                     Detail(p.Current, p.Done, p.Total), step, name, info.Icon)));
                 await Task.Run(() =>
                 {
-                    OivInstaller.Apply(path, target.Folder, record, new OivApplyOptions { Progress = progress });
+                    OivInstaller.Apply(path, target.Folder, record, new OivApplyOptions { Progress = progress, Layout = layout, FusionFix = fusion });
                     InstalledModsStore.Add(record);
                 });
                 results.Add(Success(record));
@@ -309,7 +336,8 @@ public static class ModInstallService
             && !await Task.Run(() => PrepareService.IsReadyForMods(target.Folder)))
             return Fail("Mods_NeedsPrepared");
         // What is about to be installed is shown first: a file opened from Explorer is never installed unseen.
-        if (confirm && !DialogWindow.Prompt(PackageDescription(info, target), Loc.Instance["Common_Install"], Loc.Instance["Common_Cancel"], DialogKind.Question))
+        if (confirm && !DialogWindow.Prompt(PackageDescription(info, target), Loc.Instance["Common_Install"], Loc.Instance["Common_Cancel"], DialogKind.Question,
+                image: info.IconBytes))
             return new ModResult(false, "", Cancelled: true);
         if (!await GameProcess.EnsureClosedAsync(target.Folder)) return new ModResult(false, "", Cancelled: true);
 
@@ -332,12 +360,13 @@ public static class ModInstallService
         try
         {
             // 2) The engine (Plus build is enough; a Pro user already has the superset).
-            phase?.Report(new InstallPhase("Engine_Downloading", null, null, null, info.Name));
+            byte[]? picture = info.IconBytes;
+            phase?.Report(new InstallPhase("Engine_Downloading", null, null, null, info.Name, picture));
             string engineKey = LicenseStore.Best()?.Key ?? license.Key;
             var engine = await Task.Run(() => EngineModule.EnsureAsync(engineKey, LicenseTier.Plus));
 
             // 3) The product's content key — the server only issues it if the license covers the product.
-            phase?.Report(new InstallPhase("Dl_Verifying", null, null, null, info.Name));
+            phase?.Report(new InstallPhase("Dl_Verifying", null, null, null, info.Name, picture));
             byte[] contentKey = await Task.Run(() => EngineModule.GetContentKeyAsync(info.ProductId, license.Key));
 
             // 4) Add-ons edit mods\update\update.rpf: create it now, with visible progress.
@@ -355,8 +384,8 @@ public static class ModInstallService
             var progress = new Progress<EngineProgress>(p => phase?.Report(new InstallPhase(
                 p.Stage == EngineStage.Unpacking ? "Mxa_Phase_Unpack" : "Oiv_Phase_Install",
                 Percent(p.Done, p.Total), Detail(p.Current, p.Done, p.Total),
-                Step(p.Stage == EngineStage.Unpacking ? unpackStep : installStep), info.Name)));
-            phase?.Report(new InstallPhase("Mxa_Phase_Unpack", 0, null, Step(unpackStep), info.Name));
+                Step(p.Stage == EngineStage.Unpacking ? unpackStep : installStep), info.Name, picture)));
+            phase?.Report(new InstallPhase("Mxa_Phase_Unpack", 0, null, Step(unpackStep), info.Name, picture));
             string work = NewWorkDir("unpack");
             try
             {
@@ -365,6 +394,7 @@ public static class ModInstallService
                     var rec = engine.InstallPackage(mxaPath, contentKey, target.Folder, info.Game, work, progress);
                     Stamp(rec, target, mxaPath, info.Name);
                     rec.Author ??= string.IsNullOrWhiteSpace(info.Author) ? null : info.Author;
+                    ModBackups.SaveIcon(rec, picture);
                     InstalledModsStore.Add(rec);
                     return rec;
                 });
@@ -406,10 +436,11 @@ public static class ModInstallService
     private static async Task<ModResult> InstallFreePackageAsync(string mxaPath, MxaInfo info, GameTarget target, IProgress<InstallPhase>? phase)
     {
         if (ConfirmReplaceSame(mxaPath, target) is { } cancelled) return cancelled;
+        byte[]? picture = info.IconBytes;
         var progress = new Progress<EngineProgress>(p => phase?.Report(new InstallPhase(
             p.Stage == EngineStage.Unpacking ? "Mxa_Phase_Unpack" : "Oiv_Phase_Install",
-            Percent(p.Done, p.Total), Detail(p.Current, p.Done, p.Total), null, info.Name)));
-        phase?.Report(new InstallPhase("Mxa_Phase_Unpack", 0, null, null, info.Name));
+            Percent(p.Done, p.Total), Detail(p.Current, p.Done, p.Total), null, info.Name, picture)));
+        phase?.Report(new InstallPhase("Mxa_Phase_Unpack", 0, null, null, info.Name, picture));
         string work = NewWorkDir("unpack");
         try
         {
@@ -418,6 +449,7 @@ public static class ModInstallService
                 var rec = FreePackageInstaller.Install(mxaPath, target.Folder, info.Game, work, progress);
                 Stamp(rec, target, mxaPath, info.Name);
                 rec.Author ??= string.IsNullOrWhiteSpace(info.Author) ? null : info.Author;
+                ModBackups.SaveIcon(rec, picture);
                 InstalledModsStore.Add(rec);
                 return rec;
             });
@@ -471,20 +503,51 @@ public static class ModInstallService
         return chosen;
     }
 
-    /// <summary>
-    /// A mod for Cyberpunk 2077 given as an archive or a folder: Modexa reads what is inside, takes the version made for the
-    /// game's patch, shows what goes where, and copies it into the game folder. Anything it can't be sure about is never installed.
-    /// </summary>
-    private static async Task<ModResult> InstallCyberpunkAsync(string path, GameTarget target, Window owner, IProgress<InstallPhase>? phase, bool confirm)
+    // ---- mods read by their structure (Cyberpunk 2077, Red Dead Redemption 2, GTA IV — free, every edition) ----------------
+
+    /// <summary>One line of the list the user ticks: a mod Modexa read from what was given, or (GTA IV) an OpenIV package.</summary>
+    private sealed class Found
     {
-        if (!await GameProcess.EnsureClosedAsync(target.Folder)) return new ModResult(false, "", Cancelled: true);
-        string source = Path.GetFileName(path.TrimEnd('\\', '/'));
-        string title = Directory.Exists(path) ? source : Path.GetFileNameWithoutExtension(source);
-        string work = NewWorkDir("cp");
+        public GameModItem? Item { get; init; }
+        public string? OivPath { get; init; }
+        public string Source { get; init; } = "";
+        public string Label { get; init; } = "";
+        public string? Badge { get; init; }
+        public string? Detail { get; init; }
+        public bool Refused { get; init; }
+    }
+
+    private static string StructureKey(GameTarget t) => t.IsCyberpunk ? "Cp2077" : t.IsGta4 ? Gta4Mods.GameKey : Rdr2Mods.GameKey;
+
+    private static Func<string, bool> StructureProtected(GameTarget t)
+        => t.IsCyberpunk ? d => CyberpunkMods.IsProtected(d) : t.IsGta4 ? d => Gta4Mods.IsProtected(d) : d => Rdr2Mods.IsProtected(d);
+
+    private static IReadOnlyList<(string Label, string Value)>? PlaceChoices(GameTarget t)
+    {
+        var set = t.IsGta4 ? Gta4Mods.PlaceChoices : t.IsRdr2 ? Rdr2Mods.PlaceChoices : null;
+        return set?.Select(c => (Loc.Instance[c.Key], c.Folder.Length == 0 ? "\\" : c.Folder)).ToList();
+    }
+
+    private static bool IsLooseStructure(string path)
+        => File.Exists(path) && StructureLooseExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
+
+    /// <summary>
+    /// Mods for a game that installs them by their structure, given as archives, folders, single mod files (and, for GTA IV, OpenIV
+    /// packages): Modexa reads what is inside each, shows everything found in ONE list (ticked when several files were given), and
+    /// installs what stays ticked in one go. Anything it can't be sure about is never installed by guessing: the user says where it goes.
+    /// </summary>
+    private static async Task<List<ModResult>> InstallStructuredAsync(IReadOnlyList<string> paths, GameTarget target, Window owner,
+        IProgress<InstallPhase>? phase, bool confirm)
+    {
+        if (target.IsGta4 && !Gta4.IsSupported(target.Folder))
+            return new() { new ModResult(false, Loc.Instance.Format("Gta4_Unsupported", Gta4.VersionText(target.Folder) ?? Loc.Instance["Gta4_VersionUnknown"], Gta4.SupportedText)) };
+        // Red Dead Redemption 2's mods are loaded by the Mod Runner (Lenny's Mod Loader + the ASI loader): without it nothing would load.
+        if (target.IsRdr2 && !await Task.Run(() => Rdr2Mods.IsReady(target.Folder))) return new() { Fail("Mods_NeedsPrepared") };
+        if (!await GameProcess.EnsureClosedAsync(target.Folder)) return new() { new ModResult(false, "", Cancelled: true) };
+
+        string work = NewWorkDir("mods");
         try
         {
-            phase?.Report(new InstallPhase("Raw_Scanning", null, source, null, title));
-            var unpacked = new Progress<int>(p => phase?.Report(new InstallPhase("Mods_Unpacking", p, source, null, title)));
             var dispatcher = Application.Current.Dispatcher;
             string? AskPassword(string archive) => dispatcher.Invoke(() =>
             {
@@ -493,99 +556,148 @@ public static class ModInstallService
                     secret: true, primaryText: Loc.Instance["Common_OK"]);
             });
 
-            string? patch = await Task.Run(() => CyberpunkPatch.Detect(target.Folder));
+            bool fusion = target.IsGta4 && await Task.Run(() => Gta4.HasFusionFix(target.Folder));
+            string? patch = target.IsCyberpunk ? await Task.Run(() => CyberpunkPatch.Detect(target.Folder)) : null;
 
-            // One thing given = one plan; the version of a mod made per patch is the game's, asked once when it isn't known.
-            async Task<CpModPlan> PlanOne(string input, string name, string inputTitle)
+            var oivs = target.IsGta4 ? paths.Where(OivInstaller.IsPackageFile).ToList() : new List<string>();
+            var inputs = paths.Except(oivs).ToList();
+            // Several mod files dropped together (a .asi and its .ini…) are one mod, read as a folder.
+            var loose = inputs.Where(IsLooseStructure).ToList();
+            string? looseFirst = null;
+            if (loose.Count > 0)
             {
-                string dir = await Task.Run(() => CyberpunkMods.Unpack(input, work, unpacked, AskPassword));
-                var plan = await Task.Run(() => CyberpunkMods.Plan(dir, inputTitle, patch));
-                if (plan.Kind == CpPlanKind.NeedsPatch)
+                looseFirst = loose[0];
+                string dir = Path.Combine(work, "loose", GameMods.SafeName(Path.GetFileNameWithoutExtension(loose[0])));
+                Directory.CreateDirectory(dir);
+                await Task.Run(() => { foreach (var f in loose) File.Copy(f, Path.Combine(dir, Path.GetFileName(f)), overwrite: true); });
+                inputs = inputs.Except(loose).Append(dir).ToList();
+            }
+
+            var found = new List<Found>();
+            GameModPlanKind? problem = null;
+            var wrongVersions = new List<string>();
+            string wrongTitle = "";
+            bool cancelledPatch = false;
+            var errors = new List<string>();
+
+            // 1) What each thing given holds.
+            foreach (var input in inputs)
+            {
+                string source = Path.GetFileName(input.TrimEnd('\\', '/'));
+                string title = Directory.Exists(input) ? source : Path.GetFileNameWithoutExtension(source);
+                phase?.Report(new InstallPhase("Raw_Scanning", null, source, null, title));
+                var unpacked = new Progress<int>(p => phase?.Report(new InstallPhase("Mods_Unpacking", p, source, null, title)));
+
+                async Task<GameModPlan> PlanOne(string path, string name, string planTitle)
                 {
-                    phase?.Report(new InstallPhase(InstallPhase.Hide));
-                    patch = AskCyberpunkPatch(target.Folder, plan.Versions);
-                    if (patch != null) plan = await Task.Run(() => CyberpunkMods.Plan(dir, inputTitle, patch));
+                    string dir = await Task.Run(() => target.IsCyberpunk ? CyberpunkMods.Unpack(path, work, unpacked, AskPassword)
+                        : target.IsGta4 ? Gta4Mods.Unpack(path, work, unpacked, AskPassword)
+                        : Rdr2Mods.Unpack(path, work, unpacked, AskPassword));
+                    GameModPlan Read(string? p) => target.IsCyberpunk ? CyberpunkMods.Plan(dir, planTitle, p)
+                        : target.IsGta4 ? Gta4Mods.Plan(dir, planTitle, fusion) : Rdr2Mods.Plan(dir, planTitle);
+                    var plan = await Task.Run(() => Read(patch));
+                    if (plan.Kind == GameModPlanKind.NeedsPatch)
+                    {
+                        // A mod made per patch and the game's patch isn't known: asked once, remembered for this build.
+                        phase?.Report(new InstallPhase(InstallPhase.Hide));
+                        patch = AskCyberpunkPatch(target.Folder, plan.Versions);
+                        if (patch != null) plan = await Task.Run(() => Read(patch));
+                        else cancelledPatch = true;
+                    }
+                    bool fromLoose = looseFirst != null && Directory.Exists(path) && path.StartsWith(Path.Combine(work, "loose"), StringComparison.OrdinalIgnoreCase);
+                    foreach (var item in plan.Items)
+                    {
+                        item.SourceName = fromLoose ? Path.GetFileName(looseFirst!) : name;
+                        item.SourcePath = fromLoose ? looseFirst! : FullPath(path) ?? path;
+                    }
+                    return plan;
                 }
-                foreach (var item in plan.Items) { item.SourceName = name; item.SourcePath = FullPath(input) ?? input; }
-                return plan;
-            }
 
-            var plans = new List<CpModPlan>();
-            try
-            {
-                var main = await PlanOne(path, source, title);
-                if (main.Kind == CpPlanKind.NoMods && Directory.Exists(path))
-                {
-                    // A folder of downloads, not unpacked yet: each archive in it is read.
-                    foreach (var a in Directory.GetFiles(path).Where(CyberpunkMods.IsArchive).OrderBy(Path.GetFileName, NaturalComparer.Instance))
-                        plans.Add(await PlanOne(a, Path.GetFileName(a), Path.GetFileNameWithoutExtension(a)));
-                }
-                else plans.Add(main);
-            }
-            catch (ModInstallException ex)
-            {
-                Log.Error("Read Cyberpunk mod", ex);
-                return new ModResult(false, ex.Message);
-            }
-
-            var items = plans.SelectMany(p => p.Items).ToList();
-            if (items.Count == 0)
-            {
-                phase?.Report(new InstallPhase(InstallPhase.Hide));
-                if (plans.FirstOrDefault(p => p.Kind == CpPlanKind.WrongVersion) is { } wrong)
-                    return new ModResult(false, Loc.Instance.Format("Cp_Mod_WrongVersion", title,
-                        string.Join(Loc.Instance.IsRtl ? "، " : ", ", wrong.Versions), patch ?? "?"));
-                if (plans.Any(p => p.Kind == CpPlanKind.NeedsPatch)) return new ModResult(false, "", Cancelled: true);
-                return new ModResult(false, Loc.Instance[Directory.Exists(path) ? "Raw_NoModsFolder" : "Raw_NoModsFile"]);
-            }
-
-            // The user sees what was found and what goes where.
-            phase?.Report(new InstallPhase(InstallPhase.Hide));
-            if (confirm || items.Count > 1)
-            {
-                string gameFolder = Loc.Instance["Raw_GameFolder"];
-                var checks = items.Select(i => new DialogWindow.CheckItem(i.Title, null, Badge: i.Version != null ? "v" + i.Version : null,
-                    Location: ShortFolder(i.Location?.Replace('/', '\\')),
-                    Targets: i.Folders.Select(f => (f + "\\", gameFolder + "\\" + f + "\\")).ToList())).ToList();
-                var choice = DialogWindow.ChooseList(Loc.Instance["Raw_Found_Title"],
-                    Loc.Instance.Format(items.Count == 1 ? "Raw_Found_One" : "Raw_Found", source, target.Title), checks, Loc.Instance["Common_Install"]);
-                if (choice == null || choice.Picked.Count == 0) return new ModResult(false, "", Cancelled: true);
-                items = choice.Picked.Select(i => items[i]).ToList();
-            }
-
-            var results = new List<ModResult>();
-            for (int i = 0; i < items.Count; i++)
-            {
-                var item = items[i];
-                string? step = items.Count > 1 ? Loc.Instance.Format("Busy_Package", i + 1, items.Count) : null;
-                if (!await ReplaceSameAsync(item.Title, item.SourcePath, target, phase, step)) { results.Add(new ModResult(false, "", Cancelled: true)); continue; }
-                var progress = new Progress<OivProgress>(p => phase?.Report(new InstallPhase("Dl_Installing", Percent(p.Done, p.Total),
-                    Detail(p.Current, p.Done, p.Total), step, item.Title)));
-                phase?.Report(new InstallPhase("Dl_Installing", 0, null, step, item.Title));
+                var plans = new List<GameModPlan>();
                 try
                 {
-                    var record = await Task.Run(() =>
+                    var main = await PlanOne(input, source, title);
+                    // A folder of downloads that are not unpacked yet: each archive in it is read instead.
+                    if (Directory.Exists(input) && main.Items.All(i => i.NeedsPlace)
+                        && Directory.GetFiles(input).Any(GameMods.IsArchive))
                     {
-                        var rec = CyberpunkMods.Install(item, target.Folder, progress);
-                        Stamp(rec, target, item.SourcePath, item.Title);
-                        rec.Name = item.Title;
-                        InstalledModsStore.Add(rec);
-                        return rec;
-                    });
-                    results.Add(Success(record));
+                        foreach (var a in Directory.GetFiles(input).Where(GameMods.IsArchive).OrderBy(Path.GetFileName, NaturalComparer.Instance))
+                            plans.Add(await PlanOne(a, Path.GetFileName(a), Path.GetFileNameWithoutExtension(a)));
+                    }
+                    else plans.Add(main);
                 }
                 catch (ModInstallException ex)
                 {
-                    Log.Error("Cyberpunk install", ex);
-                    results.Add(new ModResult(false, $"{item.Title}: {InstallMessage(ex)}"));
+                    Log.Error("Read mod", ex);
+                    errors.Add(ex.Message);
+                    continue;
                 }
-                catch (Exception ex)
+
+                foreach (var plan in plans)
                 {
-                    Log.Error("Cyberpunk install", ex);
-                    results.Add(new ModResult(false, $"{item.Title}: {Loc.Instance["Dl_Failed"]}\n{ex.Message}"));
+                    if (plan.Kind == GameModPlanKind.WrongVersion) { problem = plan.Kind; wrongVersions.AddRange(plan.Versions); wrongTitle = title; }
+                    foreach (var item in plan.Items)
+                        found.Add(new Found
+                        {
+                            Item = item, Source = item.SourceName, Label = item.Title, Badge = item.Badge ?? (item.Version != null ? "v" + item.Version : null),
+                            Detail = item.Detail, Refused = item.Refused
+                        });
                 }
             }
-            return Summarize(results);
+
+            // OpenIV packages (GTA IV): listed like any other mod. One that edits the game's IMG archives, or is a mod's own uninstaller, is shown, not installed.
+            foreach (var oiv in oivs.OrderBy(Path.GetFileName, NaturalComparer.Instance))
+            {
+                string? detail = null;
+                string label = Path.GetFileName(oiv);
+                try
+                {
+                    var info = await Task.Run(() => OivInstaller.Inspect(oiv, OivLayout.Gta4, fusion));
+                    if (!string.IsNullOrWhiteSpace(info.Version)) label += "  ·  v" + info.Version;
+                    if (info.IsUninstaller) detail = Loc.Instance["Raw_IsUninstaller"];
+                    else if (info.Archives.Count > 0) detail = Loc.Instance["Oiv_ImgUnsupported"];
+                }
+                catch (Exception ex) when (ex is ModInstallException or IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    detail = Loc.Instance.Format("Oiv_Invalid", $"{Path.GetFileName(oiv)}: {ex.Message}");
+                }
+                found.Add(new Found { OivPath = oiv, Source = Path.GetFileName(oiv), Label = label, Badge = "OIV", Detail = detail, Refused = detail != null });
+            }
+
+            phase?.Report(new InstallPhase(InstallPhase.Hide));
+            if (found.Count == 0)
+            {
+                if (problem == GameModPlanKind.WrongVersion)
+                    return new() { new ModResult(false, Loc.Instance.Format("Cp_Mod_WrongVersion", wrongTitle,
+                        string.Join(Loc.Instance.IsRtl ? "، " : ", ", wrongVersions.Distinct()), patch ?? "?")) };
+                if (cancelledPatch) return new() { new ModResult(false, "", Cancelled: true) };
+                if (errors.Count > 0) return new() { new ModResult(false, string.Join("\n", errors)) };
+                return new() { Fail(paths.Count == 1 && Directory.Exists(paths[0]) ? "Raw_NoModsFolder" : "Raw_NoModsFile") };
+            }
+
+            // 2) The user sees what was found and what goes where, in one list.
+            string gameLabel = Loc.Instance["Raw_GameFolder"];
+            bool many = paths.Count > 1;
+            var places = PlaceChoices(target);
+            var checks = found.Select(f => new DialogWindow.CheckItem(f.Label, f.Detail, Enabled: !f.Refused,
+                Checked: many && !f.Refused && f.Item is not { NeedsPlace: true } ? true : null,
+                Badge: f.Badge,
+                Location: ShortFolder(many ? (f.Item?.Location is { Length: > 0 } l ? f.Source + "\\" + l.Replace('/', '\\') : f.Source) : f.Item?.Location?.Replace('/', '\\')),
+                Targets: f.Item?.Targets(gameLabel).ToList(),
+                PlaceRequired: f.Item is { NeedsPlace: true }, PlaceChoices: places)).ToList();
+            string first = Path.GetFileName(paths[0].TrimEnd('\\', '/'));
+            int selectable = found.Count(f => !f.Refused);
+            if (confirm || found.Count > 1 || selectable == 0 || found.Any(f => f.Item is { NeedsPlace: true }))
+            {
+                string message = many
+                    ? Loc.Instance.Format("Mods_Found_Many", paths.Count, target.Title)
+                    : Loc.Instance.Format(selectable == 1 ? "Raw_Found_One" : "Raw_Found", first, target.Title);
+                var choice = DialogWindow.ChooseList(Loc.Instance["Raw_Found_Title"], message, checks, Loc.Instance["Common_Install"]);
+                if (choice == null || choice.Picked.Count == 0) return new() { new ModResult(false, "", Cancelled: true) };
+                return await InstallFoundAsync(choice.Picked.Select(i => (found[i], choice.Places.TryGetValue(i, out var p) ? p : null)).ToList(),
+                    target, phase, errors);
+            }
+            return await InstallFoundAsync(found.Where(f => !f.Refused).Select(f => (f, (string?)null)).ToList(), target, phase, errors);
         }
         finally
         {
@@ -593,9 +705,102 @@ public static class ModInstallService
         }
     }
 
+    /// <summary>Installs what stayed ticked: OpenIV packages first (as one group), then each mod, in the order of the list.</summary>
+    private static async Task<List<ModResult>> InstallFoundAsync(IReadOnlyList<(Found Found, string? Place)> chosen, GameTarget target,
+        IProgress<InstallPhase>? phase, IReadOnlyList<string> notes)
+    {
+        var results = new List<ModResult>();
+        var oivs = chosen.Where(c => c.Found.OivPath != null).Select(c => c.Found.OivPath!).ToList();
+        if (oivs.Count > 0) results.AddRange(await InstallOivAsync(oivs, target, phase, confirm: false));
+
+        var mods = chosen.Where(c => c.Found.Item != null).ToList();
+        for (int i = 0; i < mods.Count; i++)
+        {
+            var (f, place) = mods[i];
+            var item = f.Item!;
+            string? step = mods.Count > 1 ? Loc.Instance.Format("Busy_Package", i + 1, mods.Count) : null;
+            if (!await ReplaceSameAsync(item.Title, item.SourcePath, target, phase, step)) { results.Add(new ModResult(false, "", Cancelled: true)); continue; }
+            var progress = new Progress<OivProgress>(p => phase?.Report(new InstallPhase("Dl_Installing", Percent(p.Done, p.Total),
+                Detail(p.Current, p.Done, p.Total), step, item.Title)));
+            phase?.Report(new InstallPhase("Dl_Installing", 0, null, step, item.Title));
+            results.Add(item.NeedsPlace
+                ? await InstallAtPlaceAsync(item, place, target, phase, step, progress)
+                : await RunStructuredAsync(item, target, () => GameMods.Install(item, target.Folder, StructureKey(target), StructureProtected(target), progress)));
+        }
+        foreach (var note in notes) results.Add(new ModResult(false, note));
+        return results;
+    }
+
+    private static async Task<ModResult> RunStructuredAsync(GameModItem item, GameTarget target, Func<ModInstallRecord> install)
+    {
+        try
+        {
+            var record = await Task.Run(() =>
+            {
+                var rec = install();
+                Stamp(rec, target, item.SourcePath, item.Title);
+                rec.Name = item.Title;
+                InstalledModsStore.Add(rec);
+                return rec;
+            });
+            return Success(record);
+        }
+        catch (ModInstallException ex)
+        {
+            Log.Error("Mod install", ex);
+            return new ModResult(false, $"{item.Title}: {InstallMessage(ex)}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Mod install", ex);
+            return new ModResult(false, $"{item.Title}: {Loc.Instance["Dl_Failed"]}\n{ex.Message}");
+        }
+    }
+
     /// <summary>
-    /// Pro-only: installs any other mod (an archive, a folder or an add-on). The Pro engine reads what
-    /// it holds; the user sees the list and ticks what to install. Nothing is installed blindly.
+    /// Installs an item at the place the user gave. When that place isn't acceptable nothing was installed: the reason is shown and
+    /// the user may give another place.
+    /// </summary>
+    private static async Task<ModResult> InstallAtPlaceAsync(GameModItem item, string? place, GameTarget target, IProgress<InstallPhase>? phase,
+        string? step, IProgress<OivProgress> progress)
+    {
+        while (true)
+        {
+            if (string.IsNullOrWhiteSpace(place)) return new ModResult(false, "", Cancelled: true);
+            phase?.Report(new InstallPhase("Dl_Installing", null, place.Trim(), step, item.Title));
+            try
+            {
+                var p = place;
+                var record = await Task.Run(() =>
+                {
+                    var rec = GameMods.InstallAt(item, p, target.Folder, StructureKey(target), StructureProtected(target), progress);
+                    Stamp(rec, target, item.SourcePath, item.Title);
+                    rec.Name = item.Title;
+                    InstalledModsStore.Add(rec);
+                    return rec;
+                });
+                return Success(record);
+            }
+            catch (ModInstallException ex)
+            {
+                Log.Info("Manual install refused: " + ex.Message);
+                phase?.Report(new InstallPhase(InstallPhase.Hide));
+                var again = DialogWindow.ChooseList(Loc.Instance["Raw_Manual_Title"], ex.Message,
+                    new[] { new DialogWindow.CheckItem(item.Title, item.Detail, PlaceRequired: true, PlaceChoices: PlaceChoices(target)) },
+                    Loc.Instance["Common_Install"]);
+                place = again != null && again.Places.TryGetValue(0, out var np) ? np : null;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Manual install", ex);
+                return new ModResult(false, $"{item.Title}: {Loc.Instance["Dl_Failed"]}\n{ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Pro-only: installs any other mod (an archive, a folder or an add-on). The user sees what it holds
+    /// and ticks what to install. Nothing is installed blindly.
     /// </summary>
     public static async Task<ModResult> InstallRawAsync(string path, GameTarget target, Window owner, IProgress<InstallPhase>? phase)
     {
@@ -682,7 +887,7 @@ public static class ModInstallService
         }
     }
 
-    /// <summary>Installs one listed mod through the Pro engine (replacing the same mod installed before).</summary>
+    /// <summary>Installs one listed mod (replacing the same mod installed before).</summary>
     private static async Task<ModResult> InstallPlannedAsync(IProModEngine pro, ModPlan plan, ModPlanItem item, string sourcePath,
         GameTarget target, IProgress<InstallPhase>? phase, string? step)
     {
@@ -815,10 +1020,10 @@ public static class ModInstallService
         return segs.Count <= keep ? string.Join("\\", segs) : "…\\" + string.Join("\\", segs.Skip(segs.Count - keep));
     }
 
-    /// <summary>The loaded Pro engine, downloading it for an existing PRO key or offering activation.</summary>
+    /// <summary>The loaded Pro module, fetching it for an existing PRO key or offering activation.</summary>
     private static async Task<IProModEngine?> GetProEngineAsync(Window owner, IProgress<InstallPhase>? phase)
     {
-        // Pro features follow the verified license, not the engine file left on disk.
+        // Pro features follow the verified license, not a file left on disk.
         if (ThemeService.CurrentTier == LicenseTier.Pro && EngineModule.Load() is IProModEngine loaded) return loaded;
 
         var best = LicenseStore.Best();
@@ -945,6 +1150,8 @@ public static class ModInstallService
         Core.Prepare.PrepareStep.GameConfig => Loc.Instance["GtaV_Step_GameConfig"],
         Core.Prepare.PrepareStep.Menu => Loc.Instance["GtaV_Step_Menu"],
         Core.Prepare.PrepareStep.AddonSpawner => Loc.Instance["GtaV_Step_Spawner"],
+        Core.Prepare.PrepareStep.ScriptHook => Loc.Instance["Gta4_Step_ScriptHook"],
+        Core.Prepare.PrepareStep.FusionFix => Loc.Instance["Gta4_Step_FusionFix"],
         _ => string.IsNullOrWhiteSpace(r.Name) ? "(mod)" : r.Name
     };
 

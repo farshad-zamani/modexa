@@ -22,8 +22,6 @@ build/_staging/
 *.log
 cache/
 
-# Compiled from secret/ sources by build/build-asi.ps1
-src/Modexa.Core/Assets/Modexa.asi
 secret/Modexa.Runtime.Asi/build/
 src/Modexa.Core/Assets/OpenIVFiles.zip
 src/Modexa.Core/Assets/gtav-keys.dat

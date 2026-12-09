@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -42,6 +42,10 @@ public partial class MainWindow : Window, INavigator
         OnLanguageChanged();
         OnWindowStateChanged();
 
+        // The mod site's articles, banners, suggestions and Buy Pro window: shown from the last copy at once, refreshed in the background.
+        FeedService.Changed += RefreshBuyPro;
+        FeedService.Start();
+
         GoHome();
 
         var app = (App)Application.Current;
@@ -65,6 +69,16 @@ public partial class MainWindow : Window, INavigator
     public void Navigate(FrameworkElement view)
     {
         PART_Content.Content = view;
+        // The news crawl and the bottom banner follow the page: a game's own, or the shared ones.
+        string? gameKey = view switch
+        {
+            GtaVView g => g.Edition == Modexa.Core.Games.GameEdition.Enhanced ? "gtave" : "gtav",
+            SimpleGameView sg => FeedService.KeyOf(sg.Game),
+            _ => null
+        };
+        Ticker.SetGame(gameKey);
+        Footer.SetGame(gameKey);
+        Footer.Follow(view);
         // Subtle fade+rise on view change.
         view.Opacity = 0;
         var tt = new TranslateTransform(0, 10);
@@ -111,13 +125,13 @@ public partial class MainWindow : Window, INavigator
                 return;
             }
 
-            // Pro is shown only when the verified Pro engine is actually installed.
+            // Pro is shown only when the Pro module is actually installed.
             var flavor = await Task.Run(() => EngineModule.InstalledFlavor);
             ThemeService.Apply(tier == LicenseTier.Pro && flavor == LicenseTier.Pro ? LicenseTier.Pro : LicenseTier.Plus);
 
             if (tier == LicenseTier.Pro && flavor != LicenseTier.Pro)
             {
-                // Valid PRO key but the Pro engine is missing (new PC, cleared data): fetch it quietly.
+                // Valid PRO key but the Pro module is missing (new PC, cleared data): fetch it quietly.
                 string? key = LicenseStore.Best()?.Key;
                 if (key != null)
                 {
@@ -157,6 +171,68 @@ public partial class MainWindow : Window, INavigator
         // Licensed users can pick the look they like.
         BtnTheme.Visibility = tier == LicenseTier.Free ? Visibility.Collapsed : Visibility.Visible;
         ThemePopup.IsOpen = false;
+        RefreshBuyPro();
+    }
+
+    // ---- Buy Pro -------------------------------------------------------------------------------
+
+    /// <summary>The Buy Pro button: for Free and Plus only (never for Pro), with the text the mod site gives.</summary>
+    private void RefreshBuyPro()
+    {
+        var info = FeedService.Feed.ProInfo();
+        BuyProText.Text = info.ButtonText.Pick(Loc.Instance.IsRtl);
+        bool show = info.Show && ThemeService.CurrentTier != LicenseTier.Pro && BuyProText.Text.Length > 0;
+        BtnBuyPro.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) ProPopup.IsOpen = false;
+    }
+
+    private void BuyPro_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProPopup.IsOpen) { ProPopup.IsOpen = false; return; }
+        BuildProPopup();
+        ProPopup.IsOpen = true;
+    }
+
+    /// <summary>What Pro gives (one line per feature) and the button to the page where it is bought.</summary>
+    private void BuildProPopup()
+    {
+        var info = FeedService.Feed.ProInfo();
+        bool rtl = Loc.Instance.IsRtl;
+        ProPopupBody.Children.Clear();
+        ProPopupBody.FlowDirection = LanguageService.Flow;
+
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
+        var tile = new Border { Width = 38, Height = 38, CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Center };
+        tile.SetResourceReference(Border.BackgroundProperty, "GoPro.Gradient");
+        tile.Child = new TextBlock { Text = "\uE734", FontSize = 17, Foreground = new SolidColorBrush(Color.FromRgb(0x23, 0x17, 0x03)),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontFamily = (FontFamily)FindResource("Font.Icons") };
+        head.Children.Add(tile);
+        var title = new TextBlock { Text = info.Title.Pick(rtl), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            FontSize = 18, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "Text.Primary");
+        head.Children.Add(title);
+        ProPopupBody.Children.Add(head);
+
+        foreach (var line in info.Features.Pick(rtl).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var tick = new TextBlock { Text = "\uE73E", FontSize = 13, Margin = new Thickness(0, 3, 12, 0), VerticalAlignment = VerticalAlignment.Top,
+                FontFamily = (FontFamily)FindResource("Font.Icons") };
+            tick.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+            var text = new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap, FontSize = 13.5, LineHeight = 20 };
+            text.SetResourceReference(TextBlock.ForegroundProperty, "Text.Secondary");
+            Grid.SetColumn(text, 1);
+            row.Children.Add(tick);
+            row.Children.Add(text);
+            ProPopupBody.Children.Add(row);
+        }
+
+        var buy = new Button { Style = (Style)FindResource("PrimaryButton"), Content = info.ActionText.Pick(rtl), Margin = new Thickness(0, 10, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Stretch };
+        buy.Click += (_, _) => { ProPopup.IsOpen = false; OpenUrl(info.Url); };
+        ProPopupBody.Children.Add(buy);
     }
 
     /// <summary>The look changed (license tier, or the user's pick from the theme menu).</summary>
@@ -306,9 +382,11 @@ public partial class MainWindow : Window, INavigator
             OpenUrl(_updateUrl!);
     }
 
+    /// <summary>Opens a web page in the user's browser. Only web addresses (http / https) are ever opened: links come from the site's feed.</summary>
     public static void OpenUrl(string url)
     {
-        try { Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true }); }
+        if (!Modexa.Core.Remote.FeedLinks.IsWeb(url)) return;
+        try { Process.Start(new ProcessStartInfo { FileName = url.Trim(), UseShellExecute = true }); }
         catch { }
     }
 
@@ -328,8 +406,7 @@ public partial class MainWindow : Window, INavigator
     private void GoPro_Click(object sender, RoutedEventArgs e) => ActivatePro();
 
     /// <summary>
-    /// Pro activation: the dialog activates the PRO key, downloads the Pro engine from the
-    /// license-gated endpoint and verifies it; only then does the app switch to Pro.
+    /// Pro activation: the dialog activates the PRO key and fetches the Pro module; only then does the app switch to Pro.
     /// </summary>
     public bool ActivatePro()
     {
@@ -350,7 +427,7 @@ public partial class MainWindow : Window, INavigator
             System.Windows.Threading.DispatcherPriority.Background);
     }
 
-    private static readonly string[] DropExts = { ".mxa", ".oiv", ".oivs", ".rpf", ".zip", ".rar", ".7z" };
+    private static readonly string[] DropExts = { ".mxa", ".oiv", ".oivs", ".rpf", ".zip", ".rar", ".7z", ".asi" };
 
     /// <summary>
     /// Mod files opened from Explorer or dropped on the window: they are installed on their game's
@@ -362,8 +439,9 @@ public partial class MainWindow : Window, INavigator
         var gtaFiles = paths.Where(p => !p.EndsWith(Modexa.Core.Format.MxaFile.Extension, StringComparison.OrdinalIgnoreCase)).ToList();
         if (gtaFiles.Count > 0)
         {
-            // Archives and folders dropped on the Cyberpunk 2077 page are Cyberpunk mods.
-            if (PART_Content.Content is SimpleGameView { Game: Modexa.Core.Games.GameId.Cyberpunk2077 } cp) await cp.InstallFilesAsync(gtaFiles);
+            // Archives, folders and mod files dropped on the page of Cyberpunk 2077, GTA IV or Red Dead Redemption 2 are that game's mods.
+            if (PART_Content.Content is SimpleGameView { Game: Modexa.Core.Games.GameId.Cyberpunk2077 or Modexa.Core.Games.GameId.GtaIV or Modexa.Core.Games.GameId.RedDeadRedemption2 } sg)
+                await sg.InstallFilesAsync(gtaFiles);
             else if (PART_Content.Content is GtaVView here) await here.InstallFilesAsync(gtaFiles);
             else if (ChooseGtaVEdition() is { } edition) Navigate(new GtaVView(this, edition) { PendingFiles = gtaFiles });
         }
@@ -462,6 +540,8 @@ public partial class MainWindow : Window, INavigator
     private void OnLanguageChanged()
     {
         ContentRoot.FlowDirection = LanguageService.Flow;
+        Ticker.FlowDirection = LanguageService.Flow;
+        RefreshBuyPro();
 
         // The label names the language you can switch TO, rendered in that language's font.
         LangLabel.Text = Loc.Instance["Lang_Other"];

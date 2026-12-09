@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using Modexa.Core.Format;
 
@@ -94,6 +94,10 @@ public sealed class ModInstallRecord
     public string? ConfigName { get; set; }
     /// <summary>Prepare step: when its pack was last checked for a newer version.</summary>
     public DateTime? LastUpdateCheckUtc { get; set; }
+    /// <summary>Prepare step: what the server said about the pack it was installed from (size, ETag, date) — a different answer later means the pack changed.</summary>
+    public string? PackStamp { get; set; }
+    /// <summary>Prepare step: the game version (e.g. the Cyberpunk 2077 patch) it was installed for, when the pack has a folder per version.</summary>
+    public string? PreparedForVersion { get; set; }
 
     /// <summary>Main type label (see <see cref="ModKinds"/>).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -123,6 +127,7 @@ public sealed class ModInstallRecord
             // Loose files: named after what they are.
             _ when ArchiveEdits.Count > 0 => ModKinds.Manual,
             _ when Game == "Cp2077" && LooseKind() is { } cp => cp,
+            _ when Game == "Rdr2" && Files.Any(f => f.Dest.StartsWith("lml\\", StringComparison.OrdinalIgnoreCase)) => ModKinds.Lml,
             _ when Files.Any(f => f.Dest.StartsWith("scripts\\", StringComparison.OrdinalIgnoreCase)) => ModKinds.Script,
             _ when Files.Any(f => f.Dest.EndsWith(".asi", StringComparison.OrdinalIgnoreCase)) => ModKinds.Asi,
             _ when Files.Any(f => f.Dest.StartsWith("plugins\\", StringComparison.OrdinalIgnoreCase)) => ModKinds.Plugin,

@@ -50,6 +50,14 @@ public sealed class Loc : INotifyPropertyChanged
         }
     }
 
+    /// <summary>A string in a given language ("en" / "fa"), whatever the current one is (texts that are stored in both languages).</summary>
+    public string In(string lang, string key)
+    {
+        var table = lang == "fa" ? LocStrings.Fa : LocStrings.En;
+        if (table.TryGetValue(key, out var v)) return v;
+        return LocStrings.En.TryGetValue(key, out var en) ? en : key;
+    }
+
     /// <summary>Non-binding lookup for code paths.</summary>
     public string T(string key) => this[key];
 

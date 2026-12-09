@@ -23,10 +23,7 @@ public enum LicensePurpose
 /// <summary>
 /// License activation dialog.
 ///
-/// Pro flow (the anti-crack path): activate the PRO key on the server -> download the Pro engine
-/// from the license-gated endpoint -> load it and confirm it really is the Pro build -> only then
-/// report success. A patched exe can't fake this: without the server-issued engine there is no
-/// Pro code to run.
+/// Pro flow: activate the PRO key, fetch the Pro module for it, and report success only when it is in place.
 /// </summary>
 public partial class LicenseWindow : Window
 {
@@ -138,7 +135,7 @@ public partial class LicenseWindow : Window
         }
     }
 
-    /// <summary>Downloads the Pro engine with the activated key and verifies it before switching to Pro.</summary>
+    /// <summary>Fetches the Pro module with the activated key and checks it before switching to Pro.</summary>
     private async Task InstallProEngineAsync(string key)
     {
         SetBusy(true, indeterminate: false);

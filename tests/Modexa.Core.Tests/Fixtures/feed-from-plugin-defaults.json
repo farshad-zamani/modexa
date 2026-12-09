@@ -1,0 +1,63 @@
+{
+    "schema": 1,
+    "generated": "2026-12-09T22:17:55+00:00",
+    "news": {
+        "default": [
+            {
+                "title": "ماد – جدید & عالی",
+                "url": "https://wtmod.com/?p=1"
+            },
+            {
+                "title": "Second post",
+                "url": "https://wtmod.com/?p=2"
+            },
+            {
+                "title": "Third",
+                "url": "https://wtmod.com/?p=3"
+            }
+        ]
+    },
+    "search": {
+        "games": {
+            "gtav": {
+                "phrase": "دانلود GTA V گیم اور"
+            },
+            "gtave": {
+                "phrase": "دانلود GTA V Enhanced گیم اور"
+            },
+            "gtaiv": {
+                "phrase": "دانلود GTA IV گیم اور"
+            },
+            "cp2077": {
+                "phrase": "دانلود Cyberpunk 2077 گیم اور"
+            },
+            "rdr2": {
+                "phrase": "دانلود Red Dead Redemption 2 گیم اور"
+            }
+        },
+        "engine": "https://www.google.com/search?q={q}"
+    },
+    "pro": {
+        "show": true,
+        "buttonText": {
+            "fa": "خرید پرو",
+            "en": "Buy Pro"
+        },
+        "title": {
+            "fa": "مادکسا پرو",
+            "en": "Modexa Pro"
+        },
+        "features": {
+            "fa": "نصب هر مادی روی GTA V: فایل فشرده، پوشه، ادآن، ماد اسکریپتی و فایل‌های تکی بازی\nقرار دادن دستی فایل‌های ماد در هر جایی که سازنده‌اش گفته\nاجرای تمیز و بازگردانی کامل بازی تنها با یک کلیک\nپوسته‌ی اختصاصی مشکی و طلایی نسخه‌ی پرو",
+            "en": "Install any mod on GTA V: archives, folders, add-ons, script mods and single game files\nPlace a mod's files by hand wherever its author says\nClean launch and one-click full revert of your game\nThe exclusive black & gold Pro look"
+        },
+        "actionText": {
+            "fa": "خرید نسخه‌ی پرو",
+            "en": "Buy Modexa Pro"
+        },
+        "url": "https://rockstargame.ir/shop/"
+    },
+    "footerBanner": {
+        "games": {}
+    }
+}

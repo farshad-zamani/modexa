@@ -39,7 +39,7 @@ public class CyberpunkModsTests : IDisposable
         File_(@"Virtual Car Dealer Cyberpunk 2077\readme.txt");
         File_(@"preview.png");
         var plan = CyberpunkMods.Plan(Mod, "Pack", "2.5");
-        Assert.Equal(CpPlanKind.Ready, plan.Kind);
+        Assert.Equal(GameModPlanKind.Ready, plan.Kind);
         var item = Assert.Single(plan.Items);
         Assert.Equal("Virtual Car Dealer Cyberpunk 2077", item.Title);
         Assert.Null(item.Version);
@@ -68,7 +68,7 @@ public class CyberpunkModsTests : IDisposable
     {
         TwoVersions();
         var plan = CyberpunkMods.Plan(Mod, "Pack", patch);
-        Assert.Equal(CpPlanKind.Ready, plan.Kind);
+        Assert.Equal(GameModPlanKind.Ready, plan.Kind);
         var item = Assert.Single(plan.Items);
         Assert.Equal("Virtual Car Dealer Cyberpunk 2077", item.Title);
         Assert.Equal(patch, item.Version);
@@ -80,7 +80,7 @@ public class CyberpunkModsTests : IDisposable
     {
         TwoVersions();
         var plan = CyberpunkMods.Plan(Mod, "Pack", "2.3");
-        Assert.Equal(CpPlanKind.WrongVersion, plan.Kind);
+        Assert.Equal(GameModPlanKind.WrongVersion, plan.Kind);
         Assert.Equal(new[] { "2.31", "2.5" }, plan.Versions);
         Assert.Empty(plan.Items);
     }
@@ -89,7 +89,7 @@ public class CyberpunkModsTests : IDisposable
     public void An_unknown_patch_asks_instead_of_guessing()
     {
         TwoVersions();
-        Assert.Equal(CpPlanKind.NeedsPatch, CyberpunkMods.Plan(Mod, "Pack", null).Kind);
+        Assert.Equal(GameModPlanKind.NeedsPatch, CyberpunkMods.Plan(Mod, "Pack", null).Kind);
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class CyberpunkModsTests : IDisposable
     {
         File_(@"Cool Mod v1.2\archive\pc\mod\a.archive"); // v1.2 is the mod's own version
         var plan = CyberpunkMods.Plan(Mod, "Pack", null);
-        Assert.Equal(CpPlanKind.Ready, plan.Kind);
+        Assert.Equal(GameModPlanKind.Ready, plan.Kind);
         Assert.Null(Assert.Single(plan.Items).Version);
     }
 
@@ -115,7 +115,7 @@ public class CyberpunkModsTests : IDisposable
     {
         File_(@"Some Pack\readme.txt");
         File_(@"Some Pack\screens\1.png");
-        Assert.Equal(CpPlanKind.NoMods, CyberpunkMods.Plan(Mod, "Pack", "2.5").Kind);
+        Assert.Equal(GameModPlanKind.NoMods, CyberpunkMods.Plan(Mod, "Pack", "2.5").Kind);
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class CyberpunkModsTests : IDisposable
     {
         File_(@"Evil\archive\pc\content\basegame_1_engine.archive");
         File_(@"Evil2\bin\x64\Cyberpunk2077.exe");
-        Assert.Equal(CpPlanKind.NoMods, CyberpunkMods.Plan(Mod, "Pack", "2.5").Kind);
+        Assert.Equal(GameModPlanKind.NoMods, CyberpunkMods.Plan(Mod, "Pack", "2.5").Kind);
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public class CyberpunkModsTests : IDisposable
         File_(@"mods\MyRedMod\archives\x.archive");
         File_(@"Pack\mods\Wrapped\archive\pc\mod\w.archive");
         var plan = CyberpunkMods.Plan(Mod, "Pack", "2.5");
-        Assert.Equal(CpPlanKind.Ready, plan.Kind);
+        Assert.Equal(GameModPlanKind.Ready, plan.Kind);
         Assert.Contains(plan.Items.SelectMany(i => i.Files), f => f.Dest == @"mods\MyRedMod\info.json");
         Assert.Contains(plan.Items.SelectMany(i => i.Files), f => f.Dest == @"archive\pc\mod\w.archive");
     }

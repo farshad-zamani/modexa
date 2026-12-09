@@ -1,5 +1,6 @@
-﻿using System.IO;
+using System.IO;
 using Modexa.Core.Diagnostics;
+using Modexa.Core.Prepare;
 using Modexa.Core.Rpf;
 
 namespace Modexa.Core.Install;
@@ -37,6 +38,9 @@ public sealed class UninstallResult
 /// </summary>
 public static class ModUninstaller
 {
+    /// <summary>Where Cyber Engine Tweaks keeps the player's key bindings (Cyberpunk 2077).</summary>
+    public const string CetBindings = @"bin\x64\plugins\cyber_engine_tweaks\bindings.json";
+
     /// <summary>Uninstalls every mod in a game folder, newest first. Returns what could not be undone.</summary>
     public static List<string> UninstallAll(string gameFolder, IProgress<string>? step = null)
         => FolderChanges.Run(gameFolder, () => UninstallAllCore(gameFolder, step));
@@ -104,6 +108,15 @@ public static class ModUninstaller
                 .ToList();
             try { DlcList.UnregisterMany(folder, dlcs); }
             catch (Exception ex) { result.Errors.Add($"dlclist.xml: {ex.Message}"); }
+        }
+
+        // Cyberpunk 2077: Cyber Engine Tweaks writes the player's key bindings next to its own files while the game runs.
+        // They are not part of the Mod Runner's pack, so they would stay behind: they go with it.
+        if (record is { Setup: PrepareStep.ModRunner, Game: "Cp2077" })
+        {
+            string bindings = Path.Combine(folder, CetBindings);
+            try { if (File.Exists(bindings)) File.Delete(bindings); }
+            catch (Exception ex) { result.Errors.Add($"bindings.json: {ex.Message}"); }
         }
 
         // 4) The archive copies, then folders the mod created.
