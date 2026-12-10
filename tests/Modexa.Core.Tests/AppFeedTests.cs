@@ -209,6 +209,12 @@ public class AppFeedTests
         Assert.Equal(new[] { "یک", "دو" }, pro.Features.Pick(true).Split('\n'));
         Assert.Equal("https://rockstargame.ir/pro/", pro.Url);
         Assert.False(pro.Title.IsEmpty);
+        // The line under "Don't have the game?": the site's text (Persian only, so English shows it too) and link.
+        var hint = feed.HintInfo();
+        Assert.True(hint.Show);
+        Assert.Equal("نسخه‌ی پیشنهادی ما را بگیرید", hint.Text.Pick(true));
+        Assert.Equal("نسخه‌ی پیشنهادی ما را بگیرید", hint.Text.Pick(false));
+        Assert.Equal("https://gameever.ir/gta-v/", hint.Url);
         // The bottom banner: shared, and one game's own.
         Assert.Equal("https://wtmod.com/up/banner.png", feed.FooterFor("gtav")!.Image);
         Assert.Equal("https://wtmod.com/up/iv.png", feed.FooterFor("gtaiv")!.Image);
@@ -232,8 +238,34 @@ public class AppFeedTests
         Assert.Contains(feed.SuggestedFor("rdr2"), c => c.Id == "farsisaz-rdr2");
         Assert.Null(feed.FooterFor("gtav"));
         Assert.True(feed.ProInfo().Show);
+        var hint = feed.HintInfo();
+        Assert.True(hint.Show);
+        Assert.Contains("gameever.ir", hint.Text.Pick(true));
+        Assert.Contains("gameever.ir", hint.Text.Pick(false));
+        Assert.Equal(Endpoints.GameUpdates, hint.Url);
         Assert.StartsWith("https://www.google.com/search?q=", feed.SearchUrl(GameId.GtaV));
         Assert.Equal("دانلود GTA IV گیم اور", Uri.UnescapeDataString(feed.SearchUrl(GameId.GtaIV)["https://www.google.com/search?q=".Length..]));
+    }
+
+    [Fact]
+    public void The_line_under_the_no_game_button_has_built_in_text_and_link_and_the_site_may_change_or_hide_it()
+    {
+        var own = AppFeed.Empty.HintInfo();
+        Assert.True(own.Show);
+        Assert.Equal("نسخه پیشنهادی سایت gameever.ir را دانلود کنید", own.Text.Pick(true));
+        Assert.Equal("Download the version recommended by gameever.ir", own.Text.Pick(false));
+        Assert.Equal("https://gameever.ir/", own.Url);
+
+        var custom = Feed("{\"gameHint\":{\"text\":{\"fa\":\"فا\",\"en\":\"En\"},\"url\":\"https://x.example/get\"}}").HintInfo();
+        Assert.Equal("فا", custom.Text.Pick(true));
+        Assert.Equal("En", custom.Text.Pick(false));
+        Assert.Equal("https://x.example/get", custom.Url);
+
+        Assert.False(Feed("{\"gameHint\":{\"show\":false}}").HintInfo().Show);
+        // Only a web link is ever followed; an empty text is the built-in one.
+        var unsafeLink = Feed("{\"gameHint\":{\"text\":\"\",\"url\":\"file:///c:/x\"}}").HintInfo();
+        Assert.Equal("https://gameever.ir/", unsafeLink.Url);
+        Assert.Contains("gameever.ir", unsafeLink.Text.Pick(true));
     }
 
     [Theory]

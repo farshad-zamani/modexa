@@ -2,9 +2,9 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i18n="clr-namespace:Modexa.Core.I18n;assembly=Modexa.Core">
-    <!-- The three tabs of a game's page: prepare for mods / installed mods / suggested mods. -->
+    <!-- The three tabs of a game's page (prepare for mods / installed mods / suggested mods), centered under the page. -->
     <Border BorderBrush="{DynamicResource Stroke.Subtle}" BorderThickness="0,0,0,1">
-        <StackPanel Orientation="Horizontal">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
             <RadioButton x:Name="TabPrepare" Style="{StaticResource TabButton}" Tag="0" Checked="Tab_Checked" IsChecked="True">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource Icon}" FontSize="15" Text="&#xE945;" VerticalAlignment="Center"/>

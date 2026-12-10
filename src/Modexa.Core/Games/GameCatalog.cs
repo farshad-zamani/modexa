@@ -14,7 +14,8 @@ public enum GameId
     AssettoCorsa,
     EuroTruckSimulator2,
     ForzaHorizon5,
-    BeamNgDrive
+    BeamNgDrive,
+    GtaVI           // not released yet: shown on the home page as the big "coming soon" title
 }
 
 /// <summary>Static metadata about a supported game (name, art key, whether it's active yet).</summary>
@@ -38,6 +39,8 @@ public static class GameCatalog
         new(GameId.GtaIV,               "Grand Theft Auto IV",           "games/gtaiv.png",     true),
         new(GameId.Cyberpunk2077,       "Cyberpunk 2077",                "games/cyberpunk.png", true),
         new(GameId.RedDeadRedemption2,  "Red Dead Redemption 2",         "games/rdr2.png",      true),
+        // Not offered yet. (GTA VI is the featured title of the "coming soon" list.)
+        new(GameId.GtaVI,               "Grand Theft Auto VI",           "games/gtavi.png",     false),
         // Prepared and installed by Modexa's code too, but not offered yet.
         new(GameId.GtaSanAndreas,       "Grand Theft Auto San Andreas",  "games/gtasa.png",     false),
         new(GameId.RedDeadRedemption1,  "Red Dead Redemption",           "games/rdr1.png",      false),

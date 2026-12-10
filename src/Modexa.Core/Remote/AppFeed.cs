@@ -158,6 +158,14 @@ public sealed class FeedPro
     [JsonPropertyName("url")] public string? Url { get; set; }
 }
 
+/// <summary>The small line under "Don't have the game?": a text and where it leads.</summary>
+public sealed class FeedGameHint
+{
+    [JsonPropertyName("show")] public bool? Show { get; set; }
+    [JsonPropertyName("text")] public FeedText? Text { get; set; }
+    [JsonPropertyName("url")] public string? Url { get; set; }
+}
+
 public sealed class FeedImageLink
 {
     [JsonPropertyName("image")] public string? Image { get; set; }
@@ -242,6 +250,7 @@ public sealed class AppFeed
     public Dictionary<string, List<FeedNewsItem>> News { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     [JsonPropertyName("search")] public FeedSearch? Search { get; set; }
     [JsonPropertyName("pro")] public FeedPro? Pro { get; set; }
+    [JsonPropertyName("gameHint")] public FeedGameHint? GameHint { get; set; }
     [JsonPropertyName("footerBanner")] public FeedFooter? FooterBanner { get; set; }
 
     /// <summary>Product banners. Null = the built-in ones; a list (even an empty one) replaces them.</summary>
@@ -272,6 +281,7 @@ public sealed class AppFeed
         News = News.Where(kv => kv.Value != null).ToDictionary(kv => kv.Key,
             kv => kv.Value.Where(n => !string.IsNullOrWhiteSpace(n.Title) && FeedLinks.IsWeb(n.Url)).Take(10).ToList(), StringComparer.OrdinalIgnoreCase);
         if (Pro != null && !FeedLinks.IsWeb(Pro.Url)) Pro.Url = null;
+        if (GameHint != null && !FeedLinks.IsWeb(GameHint.Url)) GameHint.Url = null;
         if (FooterBanner != null)
         {
             if (!FeedLinks.IsWeb(FooterBanner.Image)) FooterBanner.Image = null;
@@ -329,6 +339,14 @@ public sealed class AppFeed
         return engine.Replace("{q}", Uri.EscapeDataString(phrase));
     }
 
+    /// <summary>The line under "Don't have the game?" (the feed's text and link, else the built-in ones) and whether it is shown.</summary>
+    public HintContent HintInfo()
+    {
+        var d = FeedDefaults.GameHint;
+        var text = GameHint?.Text is { IsEmpty: false } own ? own : d.Text!;
+        return new HintContent(GameHint?.Show ?? true, text, FeedLinks.IsWeb(GameHint?.Url) ? GameHint!.Url!.Trim() : d.Url!);
+    }
+
     /// <summary>The Buy Pro window's content (the feed's, else the built-in text), and whether its button is shown.</summary>
     public ProContent ProInfo()
     {
@@ -343,6 +361,8 @@ public sealed class AppFeed
             Url: FeedLinks.IsWeb(Pro?.Url) ? Pro!.Url! : d.Url!);
     }
 }
+
+public sealed record HintContent(bool Show, FeedText Text, string Url);
 
 public sealed record ProContent(bool Show, FeedText ButtonText, FeedText Title, FeedText Features, FeedText ActionText, string Url);
 
@@ -393,6 +413,9 @@ public static class FeedDefaults
         ActionText = FeedText.Key("ProBuy_Action"),
         Url = Endpoints.Shop
     };
+
+    /// <summary>The line under "Don't have the game?": the game site's recommended version.</summary>
+    public static FeedGameHint GameHint => new() { Show = true, Text = FeedText.Key("Game_NoGameHint"), Url = Endpoints.GameUpdates };
 
     /// <summary>The image of a built-in card by its id (a card of the feed with the same id and no image of its own uses it).</summary>
     public static string? AssetFor(string? id) => Banners.FirstOrDefault(b => b.Id == id)?.Asset;

@@ -1,6 +1,6 @@
 {
     "schema": 1,
-    "generated": "2026-12-09T22:17:55+00:00",
+    "generated": "2026-12-10T00:42:10+00:00",
     "news": {
         "default": [
             {
@@ -45,6 +45,14 @@
             "en": ""
         },
         "url": "https://rockstargame.ir/pro/"
+    },
+    "gameHint": {
+        "show": true,
+        "text": {
+            "fa": "نسخه‌ی پیشنهادی ما را بگیرید",
+            "en": ""
+        },
+        "url": "https://gameever.ir/gta-v/"
     },
     "footerBanner": {
         "games": {

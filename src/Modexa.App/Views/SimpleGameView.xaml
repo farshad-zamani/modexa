@@ -85,6 +85,7 @@
                                                    Text="{Binding [Game_NoGame], Source={x:Static i18n:Loc.Instance}}"/>
                                     </StackPanel>
                                 </Button>
+                                <local:NoGameHint/>
                             </StackPanel>
                         </Grid>
                         <WrapPanel Margin="0,14,0,0">

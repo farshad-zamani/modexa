@@ -26,6 +26,8 @@
 
                 <TextBlock x:Name="SoonHeader" Style="{StaticResource Label.Caps}" Margin="0,28,0,12"
                            Text="{Binding [Home_Section_Soon], Source={x:Static i18n:Loc.Instance}}"/>
+                <!-- The one big title of the list (GTA VI), full width. -->
+                <Border x:Name="FeaturedSoon" Margin="0,0,0,8" Visibility="Collapsed"/>
                 <UniformGrid x:Name="SoonGrid" Margin="-8,0" Rows="0"/>
             </StackPanel>
         </ScrollViewer>

@@ -467,6 +467,7 @@ internal static class LocStrings
         ["Sug_OpenPage"] = "Open page",
         ["Game_NoGame"] = "Don't have the game? Click here!",
         ["News_Label"] = "Latest articles",
+        ["Game_NoGameHint"] = "Download the version recommended by gameever.ir",
     };
 
     public static readonly Dictionary<string, string> Fa = new(StringComparer.Ordinal)
@@ -915,5 +916,6 @@ internal static class LocStrings
         ["Sug_OpenPage"] = "مشاهده صفحه",
         ["Game_NoGame"] = "اگه بازی رو نداری کلیک کن!",
         ["News_Label"] = "آخرین مقالات",
+        ["Game_NoGameHint"] = "نسخه پیشنهادی سایت gameever.ir را دانلود کنید",
     };
 }

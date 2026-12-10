@@ -25,6 +25,7 @@ Formal license texts: [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt).
   **Rajdhani** (Indian Type Foundry).
 - Official builds: **OpenIV.asi** and its ASI loader (OpenIV team).
 - Game icons and artwork on the home cards and game pages come from each game's Steam store assets
+  (Grand Theft Auto VI: the artwork Rockstar Games publishes for download on its official site)
   and belong to their publishers (Rockstar Games, CD PROJEKT RED, Kunos Simulazioni, SCS Software,
   Playground Games / Xbox Game Studios, BeamNG). They are used only to show which game is which.
 

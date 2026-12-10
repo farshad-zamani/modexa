@@ -29,11 +29,16 @@ public partial class HomeView : UserControl
         foreach (var game in GameCatalog.All)
         {
             if (game.Supported) ReadyGrid.Children.Add(BuildCard(game, large: true));
+            else if (game.Id == GameId.GtaVI)
+            {
+                FeaturedSoon.Child = BuildFeatured(game);
+                FeaturedSoon.Visibility = Visibility.Visible;
+            }
             else SoonGrid.Children.Add(BuildCard(game, large: false));
         }
-        bool anySoon = SoonGrid.Children.Count > 0;
+        bool anySoon = SoonGrid.Children.Count > 0 || FeaturedSoon.Child != null;
         SoonHeader.Visibility = anySoon ? Visibility.Visible : Visibility.Collapsed;
-        SoonGrid.Visibility = anySoon ? Visibility.Visible : Visibility.Collapsed;
+        SoonGrid.Visibility = SoonGrid.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Responsive columns: as many cards as fit at their minimum width, stretched to fill.</summary>
@@ -67,6 +72,119 @@ public partial class HomeView : UserControl
         if (game.Supported)
             card.Click += Card_Click;
         return card;
+    }
+
+    /// <summary>
+    /// The featured "coming soon" title (GTA VI): a wide banner in full colour — the others in the list are grey — with a warm
+    /// "Coming soon" tag carrying a flame, to read as the hot one. Not a button: there is nothing to open yet.
+    /// </summary>
+    private static FrameworkElement BuildFeatured(GameInfo game)
+    {
+        var frame = new Grid { Height = 300, FlowDirection = FlowDirection.LeftToRight };
+        // Every layer carries the same rounded corners (a clip to bounds would leave the picture's square corners showing
+        // outside the rim).
+        var round = new CornerRadius(14);
+        var inner = new Grid();
+        frame.Children.Add(inner);
+
+        if (GameArt.Artwork(game.Id, decodeWidth: 1600) is { } art)
+            inner.Children.Add(new Border { CornerRadius = round, Background = new ImageBrush(art) { Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Top } });
+        // A light veil: dark enough behind the name, the rest of the picture keeps its colour.
+        var veil = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        veil.GradientStops.Add(new GradientStop(Color.FromArgb(0x10, 10, 4, 24), 0));
+        veil.GradientStops.Add(new GradientStop(Color.FromArgb(0x30, 10, 4, 24), 0.55));
+        veil.GradientStops.Add(new GradientStop(Color.FromArgb(0xC8, 10, 4, 24), 1));
+        veil.Freeze();
+        inner.Children.Add(new Border { CornerRadius = round, Background = veil });
+        // The left side (where the name stands) a little darker; the two faces on the right stay untouched.
+        var side = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
+        side.GradientStops.Add(new GradientStop(Color.FromArgb(0xA8, 10, 4, 24), 0));
+        side.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 10, 4, 24), 0.45));
+        side.Freeze();
+        inner.Children.Add(new Border { CornerRadius = round, Background = side });
+
+        // Warm rim and glow around the whole banner.
+        var rim = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+        rim.GradientStops.Add(new GradientStop(Color.FromRgb(0xFF, 0xB0, 0x40), 0));
+        rim.GradientStops.Add(new GradientStop(Color.FromRgb(0xFF, 0x3D, 0x81), 0.55));
+        rim.GradientStops.Add(new GradientStop(Color.FromRgb(0x9B, 0x4D, 0xFF), 1));
+        rim.Freeze();
+        frame.Children.Add(new Border { CornerRadius = new CornerRadius(15), BorderBrush = rim, BorderThickness = new Thickness(1.5), IsHitTestVisible = false });
+        frame.Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 0, Opacity = 0.42, Color = Color.FromRgb(0xFF, 0x3D, 0x81) };
+
+        var root = new Grid { Margin = new Thickness(22, 18, 22, 18) }; // the name is Latin and the faces sit on the right: never mirrored
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        frame.Children.Add(root);
+
+        if (GameArt.Icon(game.Id) is { } icon)
+        {
+            var tile = new Border
+            {
+                Width = 58, Height = 58, CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(1.5), BorderBrush = rim,
+                Background = new ImageBrush(icon) { Stretch = Stretch.UniformToFill },
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 0, Opacity = 0.6, Color = Colors.Black }
+            };
+            root.Children.Add(tile);
+        }
+
+        // "Coming soon" with a flame, top-trailing corner.
+        var tag = new Border
+        {
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(11, 5, 15, 5), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+            // Dark, so the flame stands out; the rim and glow are the heat.
+            Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x18, 0x08, 0x26)), BorderBrush = rim, BorderThickness = new Thickness(1.5),
+            Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 0, Opacity = 0.75, Color = Color.FromRgb(0xFF, 0x5A, 0x2A) }
+        };
+        var tagRow = new StackPanel { Orientation = Orientation.Horizontal };
+        tagRow.Children.Add(Flame(23));
+        var tagText = new TextBlock { Margin = new Thickness(7, 0, 0, 0), FontSize = 14, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+        tagText.Bind(TextBlock.TextProperty, "Home_ComingSoon");
+        tagText.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Hud");
+        tagRow.Children.Add(tagText);
+        tag.Child = tagRow;
+        Grid.SetColumn(tag, 1);
+        root.Children.Add(tag);
+
+        var name = new TextBlock
+        {
+            Text = game.DisplayName, FontSize = 30, FontWeight = FontWeights.Bold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Bottom, Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 0, Opacity = 0.95, Color = Colors.Black }
+        };
+        name.SetResourceReference(TextBlock.FontFamilyProperty, "Font.En.Display");
+        Grid.SetRow(name, 1);
+        Grid.SetColumnSpan(name, 2);
+        root.Children.Add(name);
+
+        AutomationProperties_SetName(frame, game.DisplayName);
+        return frame;
+    }
+
+    /// <summary>A small flame (24-unit drawing scaled to <paramref name="size"/>) that flickers gently.</summary>
+    private static FrameworkElement Flame(double size)
+    {
+        var outer = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M12,1 C12.6,4.2 15.4,6 17.2,8.6 C18.6,10.6 19.4,12.6 19.4,15 C19.4,19.2 16.2,22.6 12,22.6 C7.8,22.6 4.6,19.2 4.6,15 C4.6,12.6 5.8,10.6 7.2,9.2 C7.4,10.8 8.2,11.8 9.4,12.2 C8.6,8.2 9.8,3.8 12,1 Z"),
+            Fill = new LinearGradientBrush(Color.FromRgb(0xFF, 0xE0, 0x4A), Color.FromRgb(0xFF, 0x4A, 0x1C), 90)
+        };
+        var core = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M12,22.6 C9.6,22.6 8,20.8 8,18.6 C8,17 8.9,15.9 10,14.6 C10.4,15.8 11,16.4 11.8,16.6 C12.4,15.4 13,14.4 13.4,13 C14.8,14.4 16,16.2 16,18.4 C16,20.8 14.2,22.6 12,22.6 Z"),
+            Fill = new LinearGradientBrush(Color.FromRgb(0xFF, 0xFB, 0xD0), Color.FromRgb(0xFF, 0xB8, 0x2E), 90)
+        };
+        var canvas = new Canvas { Width = 24, Height = 24 };
+        canvas.Children.Add(outer);
+        canvas.Children.Add(core);
+        var scale = new ScaleTransform(1, 1);
+        var box = new Viewbox { Width = size, Height = size, Child = canvas, RenderTransformOrigin = new Point(0.5, 1), RenderTransform = scale, Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 0, Opacity = 0.8, Color = Color.FromRgb(0xFF, 0xB0, 0x20) } };
+        // The flicker (a short grow/shrink and a little change of brightness), kept light on the CPU.
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new System.Windows.Media.Animation.DoubleAnimation(0.9, 1.08, TimeSpan.FromMilliseconds(520)) { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
+        box.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.8, 1, TimeSpan.FromMilliseconds(380)) { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
+        return box;
     }
 
     private static void AutomationProperties_SetName(DependencyObject d, string name)
@@ -217,6 +335,7 @@ public partial class HomeView : UserControl
         GameId.Cyberpunk2077 => "CP",
         GameId.ForzaHorizon5 => "FH5",
         GameId.BeamNgDrive => "BNG",
+        GameId.GtaVI => "VI",
         _ => "?"
     };
 }
