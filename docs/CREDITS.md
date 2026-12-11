@@ -3,6 +3,10 @@
 Modexa automates what the modding community built. Thank you to everyone below.
 Formal license texts: [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt).
 
+## People
+
+- **[Pouria S Modding](https://www.youtube.com/@PouriaSModding)** (YouTube) — specialist consultant on the mod installation process; his guidance and experience helped shape how Modexa installs mods.
+
 ## Projects that shaped Modexa
 
 - **[CodeWalker](https://github.com/dexyfex/CodeWalker)** (dexyfex) — the reference for GTA V RPF7

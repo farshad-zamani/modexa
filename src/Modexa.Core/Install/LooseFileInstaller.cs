@@ -167,6 +167,13 @@ public static class LooseFileInstaller
         string parked = full + Prepare.CleanLaunchService.DisabledSuffix;
         if (!File.Exists(full) && File.Exists(parked)) File.Move(parked, full);
 
+        // A game archive the mod put files into: only those files are taken out / put back.
+        if (f.ImgEdits is { Count: > 0 })
+        {
+            ImgInstaller.Revert(record, f, full, later, kept);
+            return;
+        }
+
         // Unchanged since the mod wrote (or deleted) it? (No stamp = a created archive the mod owns.)
         bool untouched = f.WasDeleted ? !File.Exists(full) : f.WrittenStamp == null || FileStamp.Matches(f.WrittenStamp, full);
 

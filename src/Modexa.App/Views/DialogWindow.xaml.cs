@@ -447,7 +447,7 @@ public partial class DialogWindow : Window
             label.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "Text.Secondary");
             _choice = new System.Windows.Controls.ComboBox { MinWidth = 260, HorizontalAlignment = HorizontalAlignment.Left };
             // The default places are GTA V's; a game that gives its own places also has its own hint for a typed path.
-            string hintKey = choices == null ? "Raw_Place_Hint" : "Mods_Place_Hint";
+            string hintKey = choices == null ? "Raw_Place_Hint" : choices.Any(c => c.Value == "update" || c.Value.EndsWith(".img", StringComparison.OrdinalIgnoreCase)) ? "Mods_Place_HintImg" : "Mods_Place_Hint";
             choices ??= new[] { (Loc.Instance["Raw_Place_Game"], "\\"), (Loc.Instance["Raw_Place_Scripts"], "scripts") };
             foreach (var (text, folder) in choices)
                 _choice.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = text, Tag = folder });

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using Modexa.Core.Install;
 using Modexa.Core.Prepare;
 using Xunit;
@@ -86,7 +86,7 @@ public class Rdr2ModsTests : IDisposable
     }
 
     [Fact]
-    public void The_Persian_pack_layout_is_read_as_one_mod_and_its_uninstaller_is_left_out()
+    public void The_Persian_pack_layout_is_read_as_one_mod_and_its_uninstaller_is_left_out_while_its_mod_folder_goes_in_whole()
     {
         const string w = @"FarsiSaz RDR2 Fix v2\";
         File_(w + @"lml\downloader\lml_example_mods\asset_replace\font_lib_editor.gfx");
@@ -102,7 +102,8 @@ public class Rdr2ModsTests : IDisposable
         var item = Assert.Single(Rdr2Mods.Plan(Mod, "FarsiSaz").Items);
         Assert.Equal(new[]
         {
-            @"lml\downloader\lml_example_mods\asset_replace\font_lib_editor.gfx", @"lml\downloader\lml_example_mods\install.xml",
+            @"lml\downloader\lml_example_mods\asset_replace\font_lib_editor.gfx", @"lml\downloader\lml_example_mods\asset_replace\font_lib_editor.gfx.url",
+            @"lml\downloader\lml_example_mods\install.xml",
             @"lml\mods.xml", @"lml\patterns.dat", @"rdr2-translator.asi", @"rdr2-translator.xml"
         }, Dests(item));
         Assert.False(item.Refused);

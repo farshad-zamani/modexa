@@ -16,7 +16,22 @@ public sealed class InstalledFile
     public string? WrittenStamp { get; set; }
     /// <summary>For text/XML files the mod edited in place: the individual edits (see <see cref="EditJournal"/>).</summary>
     public EditJournal? Journal { get; set; }
+    /// <summary>For a game archive (IMG) the mod put files into: each file it added or replaced, so only those are undone.</summary>
+    public List<ImgEntryEdit>? ImgEdits { get; set; }
     /// <summary>Set once undone (so a retried uninstall skips it).</summary>
+    public bool Reverted { get; set; }
+}
+
+/// <summary>One file a mod added to, or replaced in, a game archive (IMG), with what is needed to put it back.</summary>
+public sealed class ImgEntryEdit
+{
+    public string Name { get; set; } = "";
+    /// <summary>The mod added it (nothing was there before).</summary>
+    public bool WasAdded { get; set; }
+    /// <summary>The file that was there before (its table fields and its bytes), saved under the mod's backups.</summary>
+    public string? OriginalBackup { get; set; }
+    /// <summary>SHA-256 of the file as the mod wrote it.</summary>
+    public string? WrittenSha256 { get; set; }
     public bool Reverted { get; set; }
 }
 
@@ -125,7 +140,7 @@ public sealed class ModInstallRecord
             MxaModType.Oiv => ModKinds.OivSetup,
             MxaModType.Addon => ModKinds.AddOn,
             // Loose files: named after what they are.
-            _ when ArchiveEdits.Count > 0 => ModKinds.Manual,
+            _ when ArchiveEdits.Count > 0 || Files.Any(f => f.ImgEdits is { Count: > 0 }) => ModKinds.Manual,
             _ when Game == "Cp2077" && LooseKind() is { } cp => cp,
             _ when Game == "Rdr2" && Files.Any(f => f.Dest.StartsWith("lml\\", StringComparison.OrdinalIgnoreCase)) => ModKinds.Lml,
             _ when Files.Any(f => f.Dest.StartsWith("scripts\\", StringComparison.OrdinalIgnoreCase)) => ModKinds.Script,

@@ -46,6 +46,15 @@ public sealed class GameModItem
     public bool NeedsPlace { get; init; }
     /// <summary>Shown only: it can't be installed (the reason is in <see cref="Detail"/>).</summary>
     public bool Refused { get; init; }
+    /// <summary>The user may give another place for an item whose place Modexa did choose (the small "install somewhere else" button).</summary>
+    public bool CanPlace { get; init; }
+    /// <summary>
+    /// GTA IV: the files go INSIDE a game archive (an .img): the archive's path from the game folder. <see cref="Files"/> then
+    /// holds each file and its name inside the archive.
+    /// </summary>
+    public string? Archive { get; init; }
+    /// <summary>The files are of kinds that only live inside game archives (textures, models…): the place asked is an archive.</summary>
+    public bool ImgBound { get; init; }
 
     /// <summary>The game folders it adds to ("archive", "r6", "red4ext"…).</summary>
     public IReadOnlyList<string> Folders => Files.Select(f => f.Dest.Split('\\')[0]).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -58,6 +67,13 @@ public sealed class GameModItem
     public IReadOnlyList<(string Name, string Destination)> Targets(string gameLabel)
     {
         var lines = new List<(string, string)>();
+        if (Archive != null)
+        {
+            // The archive is changed on a copy under update\ (the game's own file stays as it is).
+            string shown = ImgInstaller.IsUpdate(Archive) ? Archive : @"update\" + Archive;
+            lines.Add((Files.Count == 1 ? Files[0].Dest : Files.Count + " ×", gameLabel + "\\" + shown));
+            return lines;
+        }
         if (NeedsPlace || BaseDir.Length == 0) return lines;
         foreach (var g in Files.GroupBy(f => Top(Path.GetRelativePath(BaseDir, f.Source)), StringComparer.OrdinalIgnoreCase))
         {
@@ -206,6 +222,48 @@ public static class GameMods
     public static List<string> FilesUnder(string dir)
         => Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Where(f => !IsNeverInstalled(f)).ToList();
 
+    /// <summary>Operating-system leftovers that are never a mod's content (Thumbs.db, desktop.ini, __MACOSX…).</summary>
+    public static bool IsJunk(string path)
+        => Junk.Contains(Path.GetFileName(path).ToLowerInvariant()) || path.Contains(@"\__MACOSX\", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Every file under a folder whose place is already decided — by the mod's own folder structure, or by the user. Whatever its
+    /// format, a file in such a folder belongs to the mod and is copied (a helper program, a readme the author put there, data);
+    /// only operating-system leftovers stay out. Nothing is learned by file name.
+    /// </summary>
+    public static List<string> AllFilesUnder(string dir)
+        => Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Where(f => !IsJunk(f)).ToList();
+
+    /// <summary>
+    /// A program that sits straight in the game folder is the game's own (or its launcher): a mod may never write it.
+    /// A program inside a folder of the mod (plugins\Tool\helper.exe) is the mod's and is copied like everything else there.
+    /// </summary>
+    public static bool IsGameProgram(string dest)
+    {
+        string d = dest.Replace('/', '\\').TrimStart('\\');
+        return !d.Contains('\\') && Path.GetExtension(d).Equals(".exe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ---- too many parts at once ------------------------------------------------------------------------
+
+    private static readonly Regex OptionalWords = new(
+        @"(^|[\\/ _\-.])(optionals?|options?|recommended|alternat(?:e|ives?)|extras?|variants?|add-?ons?|choose|choices?|main[ _\-]?(?:files?|mod)|patch(?:es)?)($|[\\/ _\-.])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>How many separate mods in one list make it hard to choose safely.</summary>
+    public const int CrowdedCount = 6;
+
+    /// <summary>
+    /// True when what was found is too crowded to install as one go: many separate parts, or a few with folders such as
+    /// "Main Files" / "Optionals" / "Recommended Mods" whose parts may do the same job and clash. The user is then told to
+    /// give the mod's main folder on its own, then the optional ones one by one.
+    /// </summary>
+    public static bool IsCrowded(IReadOnlyCollection<(string Title, string? Location)> parts)
+    {
+        if (parts.Count >= CrowdedCount) return true;
+        return parts.Count >= 3 && parts.Count(p => p.Location != null && OptionalWords.IsMatch(p.Location)) >= 1;
+    }
+
     /// <summary>
     /// Looks through wrapper folders: a folder that holds nothing but one folder ("Mod v1.2\Mod\…") is the same as that folder.
     /// </summary>
@@ -253,7 +311,13 @@ public static class GameMods
         IProgress<OivProgress>? progress = null)
     {
         string folder = NormalizePlace(place, gameFolder);
-        var files = item.Files.Select(f => (f.Source, Dest: folder.Length == 0 ? f.Dest : folder + "\\" + f.Dest)).ToList();
+        // An item that waited for a place holds each file by its path inside the mod; one Modexa placed (and the user moves) is read
+        // from where the files sit in the mod: its own structure is kept under the place given.
+        var files = item.Files.Select(f =>
+        {
+            string rel = item.NeedsPlace || item.BaseDir.Length == 0 ? f.Dest : Path.GetRelativePath(item.BaseDir, f.Source);
+            return (f.Source, Dest: folder.Length == 0 ? rel : folder + "\\" + rel);
+        }).ToList();
         if (files.Count == 0) throw new ModInstallException(ModInstallException.Unsupported, "Nothing to install.");
         return Copy(item, files, gameFolder, gameKey, isProtected, progress);
     }

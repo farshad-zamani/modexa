@@ -44,7 +44,8 @@ public static class Rdr2Mods
     {
         string d = dest.Replace('/', '\\').TrimStart('\\');
         string ext = Path.GetExtension(d).ToLowerInvariant();
-        return ext is ".exe" or ".rpf" || d.StartsWith(@"x64\", StringComparison.OrdinalIgnoreCase);
+        // The game's programs sit in its folder; a program inside a mod's own folder (lml\Mod\tool.exe) is the mod's.
+        return ext == ".rpf" || GameMods.IsGameProgram(d) || d.StartsWith(@"x64\", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -131,7 +132,8 @@ public static class Rdr2Mods
 
     private static void AddAll(List<(string Source, string Dest)> into, string srcDir, string destPrefix)
     {
-        foreach (var f in GameMods.FilesUnder(srcDir))
+        // A folder whose place its structure decides goes in whole: every file in it, whatever its format.
+        foreach (var f in GameMods.AllFilesUnder(srcDir))
         {
             string rel = Path.GetRelativePath(srcDir, f);
             into.Add((f, destPrefix.Length == 0 ? rel : destPrefix + "\\" + rel));

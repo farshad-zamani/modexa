@@ -77,7 +77,10 @@ public static class CyberpunkMods
     public static bool IsProtected(string dest)
     {
         string d = dest.Replace('/', '\\');
-        return d.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+        // The game's own programs (in its folder or in bin\x64); a program inside a mod's own folder is the mod's.
+        return GameMods.IsGameProgram(d)
+               || (d.StartsWith(@"bin\x64\", StringComparison.OrdinalIgnoreCase) && d.IndexOf('\\', 8) < 0
+                   && d.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                || d.StartsWith(@"archive\pc\content\", StringComparison.OrdinalIgnoreCase)
                || d.StartsWith(@"archive\pc\ep1\", StringComparison.OrdinalIgnoreCase)
                || d.StartsWith(@"archive\pc\mod\..", StringComparison.Ordinal);

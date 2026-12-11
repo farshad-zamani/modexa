@@ -522,11 +522,22 @@ public static class ModInstallService
     private static Func<string, bool> StructureProtected(GameTarget t)
         => t.IsCyberpunk ? d => CyberpunkMods.IsProtected(d) : t.IsGta4 ? d => Gta4Mods.IsProtected(d) : d => Rdr2Mods.IsProtected(d);
 
-    private static IReadOnlyList<(string Label, string Value)>? PlaceChoices(GameTarget t)
+    /// <summary>
+    /// The places a game offers for something whose place the user gives. <paramref name="archives"/> (GTA IV) are the game's
+    /// archives, offered first for files that only live inside one.
+    /// </summary>
+    private static IReadOnlyList<(string Label, string Value)>? PlaceChoices(GameTarget t, IReadOnlyList<string>? archives = null)
     {
         var set = t.IsGta4 ? Gta4Mods.PlaceChoices : t.IsRdr2 ? Rdr2Mods.PlaceChoices : null;
-        return set?.Select(c => (Loc.Instance[c.Key], c.Folder.Length == 0 ? "\\" : c.Folder)).ToList();
+        var list = set?.Select(c => (Loc.Instance[c.Key], c.Folder.Length == 0 ? "\\" : c.Folder)).ToList();
+        if (list != null && archives is { Count: > 0 })
+            list.InsertRange(0, archives.Select(a => (Loc.Instance.Format("Mods_PlaceArchive", a), a)));
+        return list;
     }
+
+    /// <summary>The places offered for one item: its game's folders, and for files that live inside archives the game's archives too.</summary>
+    private static async Task<IReadOnlyList<(string Label, string Value)>?> PlacesForAsync(GameModItem item, GameTarget target)
+        => PlaceChoices(target, target.IsGta4 && item.ImgBound ? await Task.Run(() => ImgInstaller.FindArchives(target.Folder)) : null);
 
     private static bool IsLooseStructure(string path)
         => File.Exists(path) && StructureLooseExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
@@ -679,12 +690,18 @@ public static class ModInstallService
             string gameLabel = Loc.Instance["Raw_GameFolder"];
             bool many = paths.Count > 1;
             var places = PlaceChoices(target);
+            // Files that only live inside a game archive (GTA IV) are offered the game's archives to go into.
+            var archivePlaces = target.IsGta4 && found.Any(f => f.Item is { ImgBound: true })
+                ? PlaceChoices(target, await Task.Run(() => ImgInstaller.FindArchives(target.Folder))) : places;
+            // So many parts that some surely do the same job: nothing is ticked for the user, and they are told to go one part at a time.
+            bool crowded = GameMods.IsCrowded(found.Select(f => (f.Label, f.Item?.Location)).ToList());
             var checks = found.Select(f => new DialogWindow.CheckItem(f.Label, f.Detail, Enabled: !f.Refused,
-                Checked: many && !f.Refused && f.Item is not { NeedsPlace: true } ? true : null,
+                Checked: many && !crowded && !f.Refused && f.Item is not { NeedsPlace: true } ? true : null,
                 Badge: f.Badge,
                 Location: ShortFolder(many ? (f.Item?.Location is { Length: > 0 } l ? f.Source + "\\" + l.Replace('/', '\\') : f.Source) : f.Item?.Location?.Replace('/', '\\')),
                 Targets: f.Item?.Targets(gameLabel).ToList(),
-                PlaceRequired: f.Item is { NeedsPlace: true }, PlaceChoices: places)).ToList();
+                PlaceRequired: f.Item is { NeedsPlace: true }, CanPlace: f.Item is { CanPlace: true },
+                PlaceChoices: f.Item is { ImgBound: true } ? archivePlaces : places)).ToList();
             string first = Path.GetFileName(paths[0].TrimEnd('\\', '/'));
             int selectable = found.Count(f => !f.Refused);
             if (confirm || found.Count > 1 || selectable == 0 || found.Any(f => f.Item is { NeedsPlace: true }))
@@ -692,6 +709,7 @@ public static class ModInstallService
                 string message = many
                     ? Loc.Instance.Format("Mods_Found_Many", paths.Count, target.Title)
                     : Loc.Instance.Format(selectable == 1 ? "Raw_Found_One" : "Raw_Found", first, target.Title);
+                if (crowded) message += "\n\n" + Loc.Instance["Mods_Crowded"];
                 var choice = DialogWindow.ChooseList(Loc.Instance["Raw_Found_Title"], message, checks, Loc.Instance["Common_Install"]);
                 if (choice == null || choice.Picked.Count == 0) return new() { new ModResult(false, "", Cancelled: true) };
                 return await InstallFoundAsync(choice.Picked.Select(i => (found[i], choice.Places.TryGetValue(i, out var p) ? p : null)).ToList(),
@@ -723,9 +741,12 @@ public static class ModInstallService
             var progress = new Progress<OivProgress>(p => phase?.Report(new InstallPhase("Dl_Installing", Percent(p.Done, p.Total),
                 Detail(p.Current, p.Done, p.Total), step, item.Title)));
             phase?.Report(new InstallPhase("Dl_Installing", 0, null, step, item.Title));
-            results.Add(item.NeedsPlace
+            // A place given by the user wins over the one Modexa chose (the "install somewhere else" button).
+            results.Add(item.NeedsPlace || place != null
                 ? await InstallAtPlaceAsync(item, place, target, phase, step, progress)
-                : await RunStructuredAsync(item, target, () => GameMods.Install(item, target.Folder, StructureKey(target), StructureProtected(target), progress)));
+                : await RunStructuredAsync(item, target, () => target.IsGta4
+                    ? Gta4Mods.Install(item, target.Folder, progress)
+                    : GameMods.Install(item, target.Folder, StructureKey(target), StructureProtected(target), progress)));
         }
         foreach (var note in notes) results.Add(new ModResult(false, note));
         return results;
@@ -773,7 +794,9 @@ public static class ModInstallService
                 var p = place;
                 var record = await Task.Run(() =>
                 {
-                    var rec = GameMods.InstallAt(item, p, target.Folder, StructureKey(target), StructureProtected(target), progress);
+                    var rec = target.IsGta4
+                        ? Gta4Mods.InstallAt(item, p, target.Folder, progress)
+                        : GameMods.InstallAt(item, p, target.Folder, StructureKey(target), StructureProtected(target), progress);
                     Stamp(rec, target, item.SourcePath, item.Title);
                     rec.Name = item.Title;
                     InstalledModsStore.Add(rec);
@@ -785,8 +808,9 @@ public static class ModInstallService
             {
                 Log.Info("Manual install refused: " + ex.Message);
                 phase?.Report(new InstallPhase(InstallPhase.Hide));
+                var choices = await PlacesForAsync(item, target);
                 var again = DialogWindow.ChooseList(Loc.Instance["Raw_Manual_Title"], ex.Message,
-                    new[] { new DialogWindow.CheckItem(item.Title, item.Detail, PlaceRequired: true, PlaceChoices: PlaceChoices(target)) },
+                    new[] { new DialogWindow.CheckItem(item.Title, item.Detail, PlaceRequired: true, PlaceChoices: choices) },
                     Loc.Instance["Common_Install"]);
                 place = again != null && again.Places.TryGetValue(0, out var np) ? np : null;
             }
@@ -847,8 +871,11 @@ public static class ModInstallService
                 Targets: i.Targets.Select(t => (t.Name, t.Destination)).ToList(),
                 PlaceRequired: i.Kind == ModPlanKind.Manual, CanPlace: i.CanPlace)).ToList();
             int selectable = checks.Count(c => c.Enabled);
+            // Many parts at once: some surely do the same job. The user is told to give the main folder first, then each optional one.
+            bool crowded = GameMods.IsCrowded(shown.Select(i => (i.Title, (string?)i.Location)).ToList());
             var choice = DialogWindow.ChooseList(Loc.Instance["Raw_Found_Title"],
-                Loc.Instance.Format(selectable == 1 ? "Raw_Found_One" : "Raw_Found", source, target.Title),
+                Loc.Instance.Format(selectable == 1 ? "Raw_Found_One" : "Raw_Found", source, target.Title)
+                    + (crowded ? "\n\n" + Loc.Instance["Mods_Crowded"] : ""),
                 checks, Loc.Instance["Common_Install"]);
             if (choice == null || choice.Picked.Count == 0) return new ModResult(false, "", Cancelled: true);
             var chosen = choice.Picked.Select(i => (Item: shown[i], Place: choice.Places.TryGetValue(i, out var pl) ? pl : null)).ToList();

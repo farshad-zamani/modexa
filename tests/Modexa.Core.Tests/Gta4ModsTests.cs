@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using Modexa.Core.Engine;
 using Modexa.Core.Games;
 using Modexa.Core.Install;
@@ -200,7 +200,7 @@ public class Gta4ModsTests : IDisposable
     // ---- not certain: the user says where ---------------------------------------------------------
 
     [Fact]
-    public void Files_whose_place_is_not_certain_are_never_split_up_they_wait_for_the_user()
+    public void A_side_folder_goes_with_the_plugin_and_parts_with_no_certain_place_wait_on_their_own_rows()
     {
         File_(@"Mod\Stuff\a.bin");
         File_(@"Mod\Mod.asi");
@@ -212,9 +212,89 @@ public class Gta4ModsTests : IDisposable
         Directory.CreateDirectory(Mod);
         File_(@"Odd\settings.xml");
         File_(@"Odd\Data\b.bin");
-        var manual = Assert.Single(Gta4Mods.Plan(Mod, "Odd Mod", true).Items);
-        Assert.True(manual.NeedsPlace);
-        Assert.Equal(new[] { @"Data\b.bin", "settings.xml" }, Dests(manual));
+        // Nothing is recognised: each part is its own row, so the user can place one and skip the other.
+        var plan = Gta4Mods.Plan(Mod, "Odd Mod", true);
+        Assert.Equal(2, plan.Items.Count);
+        Assert.All(plan.Items, i => Assert.True(i.NeedsPlace));
+        Assert.Equal(new[] { @"Data\b.bin" }, Dests(plan.Items.Single(i => i.Title.EndsWith("Data"))));
+        Assert.Equal(new[] { "settings.xml" }, Dests(plan.Items.Single(i => !i.Title.EndsWith("Data"))));
+    }
+
+    [Fact]
+    public void A_mod_with_one_clear_part_and_one_unclear_part_installs_the_clear_part_and_asks_about_the_other()
+    {
+        File_(@"Mod\common\data\handling.dat");
+        File_(@"Mod\common\data\weapons.dat");
+        File_(@"Mod\Strange Data\x.bin");
+        File_(@"Mod\Strange Data\y.bin");
+        var plan = Gta4Mods.Plan(Mod, "Mod", fusionFix: true);
+        var clear = plan.Items.Single(i => !i.NeedsPlace);
+        var unclear = plan.Items.Single(i => i.NeedsPlace);
+        Assert.Equal(new[] { @"update\common\data\handling.dat", @"update\common\data\weapons.dat" }, Dests(clear));
+        Assert.True(clear.CanPlace); // Modexa chose the place; the user may still change it
+        Assert.Contains("Strange Data", unclear.Title);
+        Assert.False(unclear.ImgBound);
+
+        // The clear part installs by itself: the unclear one is simply not ticked.
+        var rec = GameMods.Install(clear, Game, Gta4Mods.GameKey, Gta4Mods.IsProtected);
+        InstalledModsStore.Add(rec);
+        Assert.True(File.Exists(Path.Combine(Game, @"update\common\data\handling.dat")));
+        Assert.False(Directory.Exists(Path.Combine(Game, "Strange Data")));
+        Assert.True(ModUninstaller.Uninstall(rec).Success);
+    }
+
+    [Fact]
+    public void The_user_can_move_a_part_Modexa_placed_and_its_own_structure_is_kept_under_the_new_place()
+    {
+        File_(@"Mod\Mod.asi");
+        File_(@"Mod\ModData\x.bin");
+        var item = Assert.Single(Gta4Mods.Plan(Mod, "Mod", fusionFix: true).Items);
+        Assert.Equal(new[] { @"plugins\Mod.asi", @"plugins\ModData\x.bin" }, Dests(item));
+        var rec = Gta4Mods.InstallAt(item, @"scripts\Mine", Game);
+        InstalledModsStore.Add(rec);
+        Assert.True(File.Exists(Path.Combine(Game, @"scripts\Mine\Mod.asi")));
+        Assert.True(File.Exists(Path.Combine(Game, @"scripts\Mine\ModData\x.bin")));
+        Assert.False(Directory.Exists(Path.Combine(Game, "plugins")));
+        Assert.True(ModUninstaller.Uninstall(rec).Success);
+        Assert.False(Directory.Exists(Path.Combine(Game, "scripts")));
+    }
+
+    [Fact]
+    public void Everything_in_a_folder_whose_place_is_decided_is_copied_whatever_its_format()
+    {
+        // A plugin's own folder: a helper program among its files (this is what was left out before), a script, a readme, a DLL.
+        File_(@"Mod\plugins\DLSSIV\dlssiv-helper.exe", "exe");
+        File_(@"Mod\plugins\DLSSIV\settings.ini");
+        File_(@"Mod\plugins\DLSSIV\Install.bat");
+        File_(@"Mod\plugins\DLSSIV\notes.txt");
+        File_(@"Mod\plugins\DLSSIV.asi");
+        File_(@"Mod\plugins\DLSSIV\Thumbs.db");
+        File_(@"Mod\Setup.exe"); // loose at the top of the mod: still not part of it
+        var item = Assert.Single(Gta4Mods.Plan(Mod, "DLSSIV", fusionFix: true).Items);
+        Assert.False(item.Refused);
+        Assert.Equal(new[]
+        {
+            @"plugins\DLSSIV.asi", @"plugins\DLSSIV\dlssiv-helper.exe", @"plugins\DLSSIV\Install.bat",
+            @"plugins\DLSSIV\notes.txt", @"plugins\DLSSIV\settings.ini"
+        }, Dests(item));
+        var rec = GameMods.Install(item, Game, Gta4Mods.GameKey, Gta4Mods.IsProtected);
+        InstalledModsStore.Add(rec);
+        Assert.True(File.Exists(Path.Combine(Game, @"plugins\DLSSIV\dlssiv-helper.exe")));
+        Assert.True(ModUninstaller.Uninstall(rec).Success);
+
+        // Only a program straight in the game folder is the game's own.
+        Assert.True(Gta4Mods.IsProtected("GTAIV.exe"));
+        Assert.False(Gta4Mods.IsProtected(@"plugins\DLSSIV\dlssiv-helper.exe"));
+    }
+
+    [Fact]
+    public void Too_many_parts_or_optional_folders_make_a_mod_crowded()
+    {
+        var few = new[] { ("A", (string?)null), ("B", null) };
+        Assert.False(GameMods.IsCrowded(few));
+        Assert.True(GameMods.IsCrowded(Enumerable.Range(1, 6).Select(i => ($"M{i}", (string?)null)).ToList()));
+        Assert.True(GameMods.IsCrowded(new[] { ("A", (string?)@"Main Files\A"), ("B", @"Optionals\B"), ("C", @"Recommended Mods\C") }));
+        Assert.False(GameMods.IsCrowded(new[] { ("A", (string?)@"Cars\A"), ("B", @"Cars\B"), ("C", @"Cars\C") }));
     }
 
     [Fact]

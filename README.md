@@ -15,6 +15,8 @@ and remove any mod again just as cleanly.
 
 ---
 
+> **Special thanks to [Pouria S Modding](https://www.youtube.com/@PouriaSModding)** on YouTube — the specialist consultant on the mod installation process. His experience and guidance helped this project enormously. Please visit his [channel](https://www.youtube.com/@PouriaSModding) and watch his work.
+
 > **Modexa is not a new modding method.** It automates what the GTA modding community already does
 > (the OpenIV `mods` folder, ScriptHook, version-matched `gameconfig.xml`, `dlclist.xml`
 > registration, OIV packages…) and wraps it in one friendly app. The tools and projects this work
@@ -29,6 +31,13 @@ and remove any mod again just as cleanly.
 
 Windows 10/11 x64. The installer is not code-signed yet, so Windows SmartScreen may show
 "Windows protected your PC": choose **More info → Run anyway**.
+
+## What's new in 1.10.0
+
+- **GTA IV:** when Modexa isn't sure where a part of a mod goes, that part gets its own row: choose its place, or leave it unticked and install the rest.
+- **GTA IV:** the place Modexa picked for a mod can be changed, and mod files made for the game's archives (.img) can now be installed.
+- **Every game:** a mod's own folder is copied whole, whatever the files inside it are.
+- A clear warning when a mod has many parts that could clash with each other.
 
 ## What it does
 
@@ -120,7 +129,7 @@ Modexa works with GTA IV Complete Edition **1.2.0.59** only (the page says so, a
 build). Mods are read by their structure and by how their files belong together: a picture of the game folder (FusionFix,
 Script Hook .NET) goes in as it is; an ASI plugin with its settings and side folders stays together — in `plugins` when
 FusionFix is installed, else next to the game; game data goes into `update` when FusionFix reads it. OpenIV packages that
-change loose files install too. Anything uncertain is shown and you choose where it goes.
+change loose files install too. Anything uncertain gets its own row: choose where it goes, change the place of any part, or leave a part out. Files made for the game's archives (`.img`) can be installed too.
 
 ### Red Dead Redemption 2 — free
 A mod folder of Lenny's Mod Loader (the one holding `install.xml`) goes into the game's `lml` folder as a whole, and what comes
@@ -199,6 +208,7 @@ Data lives in `%LocalAppData%\Modexa` (settings, logs, backups, the installed-mo
 
 Modexa would not exist without these projects and people. Thank you:
 
+- **[Pouria S Modding](https://www.youtube.com/@PouriaSModding)** (YouTube) — specialist consultant on the mod installation process; his guidance and experience helped shape how Modexa installs mods.
 - **[CodeWalker](https://github.com/dexyfex/CodeWalker)** by dexyfex — the reference for GTA V
   RPF7 archives; Modexa's archive conversion follows its approach and uses its key bundle.
   The NG/AES archive cryptography is by **Neodymium** (MIT).
