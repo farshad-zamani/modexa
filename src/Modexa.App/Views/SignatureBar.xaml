@@ -6,6 +6,6 @@
     <TextBlock Style="{StaticResource Signature}" TextOptions.TextFormattingMode="Ideal">
         <Run Text="Developed by "/><Hyperlink NavigateUri="https://cloudtart.com" RequestNavigate="Link_Navigate" ToolTip="https://cloudtart.com"
                    Foreground="{DynamicResource Accent}" TextDecorations="None"><Run Text="cloudtart.com"/></Hyperlink><Run Text="  ·  Made for "/><Hyperlink NavigateUri="https://wtmod.com" RequestNavigate="Link_Navigate" ToolTip="https://wtmod.com"
-                   Foreground="{DynamicResource Accent}" TextDecorations="None"><Run Text="wtmod.com"/></Hyperlink>
+                   Foreground="{DynamicResource Accent}" TextDecorations="None"><Run Text="wtmod.com"/></Hyperlink><Run x:Name="VersionRun"/>
     </TextBlock>
 </UserControl>

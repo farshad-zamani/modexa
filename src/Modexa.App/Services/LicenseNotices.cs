@@ -99,7 +99,7 @@ public static class LicenseNotices
         foreach (var group in records.GroupBy(r => r.GameFolder, StringComparer.OrdinalIgnoreCase))
             if (!await Task.Run(() => GameProcess.IsRunning(group.Key)))
                 await ModInstallService.UninstallAsync(group.ToList());
-        foreach (var d in DisabledModsStore.All().Where(d => Mine(d.ProductId))) DisabledModsStore.Remove(d.Id);
+        foreach (var d in DisabledModsStore.All().Where(d => Mine(d.ProductId))) DisabledModsStore.Remove(d);
         foreach (var l in LicenseStore.All().Where(l => Mine(l.ProductId) || LicenseFormat.Covers(l.Key, productId))) LicenseStore.Remove(l.Key);
     }
 

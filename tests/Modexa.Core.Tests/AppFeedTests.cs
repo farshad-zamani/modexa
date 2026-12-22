@@ -173,6 +173,19 @@ public class AppFeedTests
     }
 
     [Fact]
+    public void The_old_pre_filled_pro_text_is_no_choice_of_the_site()
+    {
+        const string old = "Install any mod on GTA V: archives, folders, add-ons, script mods and single game files\\r\\n"
+            + "Place a mod's files by hand wherever its author says\\r\\nClean launch and one-click full revert of your game\\r\\n"
+            + "The exclusive black & gold Pro look";
+        var current = FeedDefaults.Pro.Features!;
+        Assert.Equal(current.En, Feed("{\"pro\":{\"features\":{\"en\":\"" + old + "\"}}}").ProInfo().Features.En);
+        var own = Feed("{\"pro\":{\"features\":{\"en\":\"" + old + "\",\"fa\":\"متن سایت\"}}}").ProInfo().Features;
+        Assert.Equal("متن سایت", own.Fa);
+        Assert.Equal(current.En, own.En);
+    }
+
+    [Fact]
     public void Built_in_banners_keep_their_artwork_by_id()
     {
         Assert.Equal("assets/promo/backup-manager.jpg", FeedDefaults.AssetFor("backup-manager"));

@@ -18,11 +18,11 @@ public class DisabledModsTests
         var mod = new DisabledMod { Name = "Pack", GameFolder = game, Source = "Package.2.oiv", OriginalPath = file };
         try
         {
-            mod.KeptPath = DisabledModsStore.Keep(mod.Id, file);
+            mod.KeptPath = DisabledModsStore.Keep(game, mod.Id, file);
             DisabledModsStore.Add(mod);
             Assert.Single(DisabledModsStore.ForFolder(game));
 
-            if (mod.KeptPath != null) // a hard link (same drive as the data folder)
+            if (mod.KeptPath != null) // a hard link (same drive as the game folder)
             {
                 File.Delete(file); // the user cleans up their downloads
                 Assert.Equal(mod.KeptPath, mod.AvailablePath());
@@ -31,14 +31,13 @@ public class DisabledModsTests
             }
             else Assert.Equal(file, mod.AvailablePath());
 
-            DisabledModsStore.Remove(mod.Id);
+            DisabledModsStore.Discard(game, mod.Id);
             Assert.Empty(DisabledModsStore.ForFolder(game));
             Assert.True(File.Exists(file));
-            Assert.False(Directory.Exists(DisabledModsStore.DirFor(mod.Id)));
+            Assert.False(Directory.Exists(DisabledModsStore.DirFor(game, mod.Id)));
         }
         finally
         {
-            DisabledModsStore.Remove(mod.Id);
             try { Directory.Delete(dir, true); } catch { }
         }
     }
@@ -49,6 +48,7 @@ public class DisabledModsTests
         string game = Path.Combine(Path.GetTempPath(), "mxdis_" + Guid.NewGuid().ToString("N"));
         var a = new DisabledMod { Name = "Pack", ModType = Format.MxaModType.Oiv, GameFolder = game, Source = "Package.1.oiv" };
         var b = new DisabledMod { Name = "Pack", ModType = Format.MxaModType.Oiv, GameFolder = game, Source = "Package.2.oiv" };
+        Directory.CreateDirectory(game);
         try
         {
             DisabledModsStore.Add(a);
@@ -59,8 +59,7 @@ public class DisabledModsTests
         }
         finally
         {
-            DisabledModsStore.Remove(a.Id);
-            DisabledModsStore.Remove(b.Id);
+            try { Directory.Delete(game, true); } catch { }
         }
     }
 }

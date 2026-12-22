@@ -69,7 +69,7 @@ public class OivInstallerTests
 
         public void Dispose()
         {
-            foreach (var r in InstalledModsStore.ForFolder(Game)) InstalledModsStore.Remove(r.Id);
+            foreach (var r in InstalledModsStore.ForFolder(Game)) InstalledModsStore.Remove(r);
             try { Directory.Delete(Game, true); } catch { }
             foreach (var p in _pkgs) try { Directory.Delete(p, true); } catch { }
         }

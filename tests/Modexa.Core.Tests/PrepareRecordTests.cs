@@ -44,7 +44,7 @@ public class PrepareRecordTests
         }
         finally
         {
-            foreach (var r in InstalledModsStore.ForFolder(game)) InstalledModsStore.Remove(r.Id);
+            foreach (var r in InstalledModsStore.ForFolder(game)) InstalledModsStore.Remove(r);
             try { Directory.Delete(game, true); } catch { }
         }
     }

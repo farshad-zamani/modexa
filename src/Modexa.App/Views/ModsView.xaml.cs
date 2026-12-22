@@ -33,12 +33,15 @@ public partial class ModsView : UserControl, IInstallHost
             ThemeService.TierChanged += OnTier;
             Loc.Instance.LanguageChanged -= Refresh;
             Loc.Instance.LanguageChanged += Refresh;
+            GameStateWatch.Changed -= OnOutsideChange;
+            GameStateWatch.Changed += OnOutsideChange;
             OnTier(ThemeService.CurrentTier);
         };
         Unloaded += (_, _) =>
         {
             ThemeService.TierChanged -= OnTier;
             Loc.Instance.LanguageChanged -= Refresh;
+            GameStateWatch.Changed -= OnOutsideChange;
         };
     }
 
@@ -49,6 +52,11 @@ public partial class ModsView : UserControl, IInstallHost
         BtnActivatePro.Visibility = pro ? Visibility.Collapsed : Visibility.Visible;
         ProActiveChip.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
         Refresh();
+    }
+
+    private void OnOutsideChange(string folder)
+    {
+        if (!_busy) Refresh();
     }
 
     private void ActivatePro_Click(object sender, RoutedEventArgs e)

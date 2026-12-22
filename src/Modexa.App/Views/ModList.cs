@@ -57,7 +57,12 @@ public sealed class ModItem
     {
         note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         if (Record != null) { Record.Note = note; InstalledModsStore.Update(new[] { Record }); }
-        else { Disabled!.Note = note; DisabledModsStore.Add(Disabled); }
+        else
+        {
+            Disabled!.Note = note;
+            try { DisabledModsStore.Add(Disabled); }
+            catch (Exception ex) { Modexa.Core.Diagnostics.Log.Error("Save note", ex); }
+        }
     }
 
     /// <summary>Checks, off the UI thread, which installed mods have lost their files.</summary>

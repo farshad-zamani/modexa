@@ -69,7 +69,7 @@ public class RunnerUpdateTests : IDisposable
 
     public void Dispose()
     {
-        foreach (var r in InstalledModsStore.ForFolder(_game)) InstalledModsStore.Remove(r.Id);
+        foreach (var r in InstalledModsStore.ForFolder(_game)) InstalledModsStore.Remove(r);
         try { Directory.Delete(_game, true); } catch { }
     }
 

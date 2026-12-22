@@ -1,7 +1,5 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 using Modexa.App.Services;
 using Modexa.Core.I18n;
 using Modexa.Core.Remote;
@@ -9,7 +7,7 @@ using Modexa.Core.Remote;
 namespace Modexa.App.Views;
 
 /// <summary>
-/// Suggested mods of a game, as boxes in up to three columns: a picture, the title, a few lines about the mod and a button.
+/// Suggested mods of a game, as boxes in up to three columns: the title, a few lines about the mod and a button (text only).
 /// A link to a file installs the mod by itself (the page does it); a link to a page opens the user's browser.
 /// </summary>
 public partial class SuggestedView : UserControl
@@ -79,20 +77,7 @@ public partial class SuggestedView : UserControl
         var column = new StackPanel();
         frame.Child = column;
 
-        // Picture (3:2), the placeholder glyph behind it until it arrives.
-        var picture = new Grid { Height = 150, ClipToBounds = true };
-        picture.SetResourceReference(Panel.BackgroundProperty, "Bg.Inset");
-        var glyph = new TextBlock { Text = "", FontSize = 34, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.5 };
-        glyph.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        glyph.SetResourceReference(TextBlock.ForegroundProperty, "Text.Muted");
-        var image = new Image { Stretch = Stretch.UniformToFill, FlowDirection = FlowDirection.LeftToRight };
-        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-        picture.Children.Add(glyph);
-        picture.Children.Add(image);
-        column.Children.Add(picture);
-        _ = FillPicture(card, image, glyph);
-
-        var body = new StackPanel { Margin = new Thickness(16, 14, 16, 16) };
+        var body = new StackPanel { Margin = new Thickness(18, 16, 18, 18) };
         column.Children.Add(body);
         var title = new TextBlock { Text = card.Title?.Pick(rtl) ?? "", TextWrapping = TextWrapping.Wrap, MaxHeight = 46, TextTrimming = TextTrimming.CharacterEllipsis,
             FlowDirection = DirectionOf(card.Title?.Pick(rtl)) };
@@ -102,7 +87,7 @@ public partial class SuggestedView : UserControl
         string text = card.Text?.Pick(rtl) ?? "";
         if (text.Length > 0)
         {
-            var desc = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxHeight = 78, TextTrimming = TextTrimming.WordEllipsis, Margin = new Thickness(0, 6, 0, 0), ToolTip = text,
+            var desc = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxHeight = 200, TextTrimming = TextTrimming.WordEllipsis, Margin = new Thickness(0, 6, 0, 0), ToolTip = text,
                 FlowDirection = DirectionOf(text) };
             desc.SetResourceReference(FrameworkElement.StyleProperty, "Text.Desc");
             body.Children.Add(desc);
@@ -142,22 +127,10 @@ public partial class SuggestedView : UserControl
         }
         body.Children.Add(actions);
 
-        frame.SizeChanged += (_, _) => frame.Clip = new RectangleGeometry(new Rect(0, 0, Math.Max(0, frame.ActualWidth - 2), Math.Max(0, frame.ActualHeight - 2)), 13, 13);
         return frame;
     }
 
     /// <summary>A text reads in its own direction (an English line in the Persian UI keeps its punctuation on the right side).</summary>
     private static FlowDirection DirectionOf(string? text)
         => text != null && text.Any(c => c is >= '\u0600' and <= '\u06FF') ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-
-    private static async Task FillPicture(FeedCard card, Image image, TextBlock glyph)
-    {
-        var src = await FeedService.LoadCardImageAsync(card, 640);
-        if (src == null) return;
-        await image.Dispatcher.InvokeAsync(() =>
-        {
-            image.Source = src;
-            glyph.Visibility = Visibility.Collapsed;
-        });
-    }
 }

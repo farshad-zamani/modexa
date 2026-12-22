@@ -356,7 +356,7 @@ public sealed class AppFeed
             Show: Pro?.Show ?? true,
             ButtonText: Pick(Pro?.ButtonText, d.ButtonText!),
             Title: Pick(Pro?.Title, d.Title!),
-            Features: Pick(Pro?.Features, d.Features!),
+            Features: FeedDefaults.WithoutFormerText(Pro?.Features, d.Features!),
             ActionText: Pick(Pro?.ActionText, d.ActionText!),
             Url: FeedLinks.IsWeb(Pro?.Url) ? Pro!.Url! : d.Url!);
     }
@@ -413,6 +413,19 @@ public static class FeedDefaults
         ActionText = FeedText.Key("ProBuy_Action"),
         Url = Endpoints.Shop
     };
+
+    /// <summary>The features text of 1.10 and older: the site's plugin pre-filled it, so a feed may still send it.</summary>
+    private const string FormerProFeaturesEn = "Install any mod on GTA V: archives, folders, add-ons, script mods and single game files\nPlace a mod's files by hand wherever its author says\nClean launch and one-click full revert of your game\nThe exclusive black & gold Pro look";
+    private const string FormerProFeaturesFa = "نصب هر مادی روی GTA V: فایل فشرده، پوشه، ادآن، ماد اسکریپتی و فایل‌های تکی بازی\nقرار دادن دستی فایل‌های ماد در هر جایی که سازنده‌اش گفته\nاجرای تمیز و بازگردانی کامل بازی تنها با یک کلیک\nپوسته‌ی اختصاصی مشکی و طلایی نسخه‌ی پرو";
+
+    /// <summary>The site's text in each language, unless there is none or it is only the old built-in one.</summary>
+    internal static FeedText WithoutFormerText(FeedText? own, FeedText current)
+    {
+        static string Plain(string? s) => (s ?? "").Replace("\r", "").Trim();
+        string Of(string? mine, string former, string? now)
+            => Plain(mine).Length == 0 || Plain(mine) == former ? now ?? "" : mine!;
+        return own == null ? current : FeedText.Of(Of(own.Fa, FormerProFeaturesFa, current.Fa), Of(own.En, FormerProFeaturesEn, current.En));
+    }
 
     /// <summary>The line under "Don't have the game?": the game site's recommended version.</summary>
     public static FeedGameHint GameHint => new() { Show = true, Text = FeedText.Key("Game_NoGameHint"), Url = Endpoints.GameUpdates };

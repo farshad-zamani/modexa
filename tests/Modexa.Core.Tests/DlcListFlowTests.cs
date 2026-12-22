@@ -51,7 +51,7 @@ public class DlcListFlowTests
 
         public void Dispose()
         {
-            foreach (var r in InstalledModsStore.ForFolder(Game)) InstalledModsStore.Remove(r.Id);
+            foreach (var r in InstalledModsStore.ForFolder(Game)) InstalledModsStore.Remove(r);
             try { Directory.Delete(Game, true); } catch { }
             try { Directory.Delete(_pkgs, true); } catch { }
         }

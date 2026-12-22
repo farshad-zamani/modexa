@@ -79,7 +79,11 @@ public partial class SimpleGameView : UserControl, IInstallHost
         Tabs.SelectionChanged += ShowTab;
 
         Loaded += OnLoaded;
-        Unloaded += (_, _) => Loc.Instance.LanguageChanged -= OnLanguageChanged;
+        Unloaded += (_, _) =>
+        {
+            Loc.Instance.LanguageChanged -= OnLanguageChanged;
+            GameStateWatch.Changed -= OnOutsideChange;
+        };
         InstallPanel.Host = this;
         InstallPanel.Changed += () => _ = RefreshStateAsync();
         RefreshFolderText();
@@ -134,6 +138,8 @@ public partial class SimpleGameView : UserControl, IInstallHost
     {
         Loc.Instance.LanguageChanged -= OnLanguageChanged;
         Loc.Instance.LanguageChanged += OnLanguageChanged;
+        GameStateWatch.Changed -= OnOutsideChange;
+        GameStateWatch.Changed += OnOutsideChange;
         if (_folder != null) return;
 
         string? saved = ((App)Application.Current).Settings.GetSimpleFolder(_game);
@@ -170,6 +176,18 @@ public partial class SimpleGameView : UserControl, IInstallHost
             PendingFiles = null;
             await InstallFilesAsync(files);
         }
+    }
+
+    /// <summary>The game folder was changed by something else (a restored backup): its version and everything in it may be others.</summary>
+    private async void OnOutsideChange(string changed)
+    {
+        if (_cts != null || _folder == null || !GameStateWatch.Is(_folder, changed)) return;
+        string folder = _folder;
+        var def = _def;
+        var version = await Task.Run(() => def.IsFolder(folder) ? def.DetectVersion(folder) : null);
+        if (_cts != null || _folder != folder) return;
+        SetFolder(folder, version); // the installed list refreshes with it
+        await RefreshStateAsync();
     }
 
     private void SetFolder(string? folder, string? version)

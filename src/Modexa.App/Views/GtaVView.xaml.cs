@@ -91,8 +91,19 @@ public partial class GtaVView : UserControl, IInstallHost
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e) => ModInstallService.OpenFolder(_install?.Folder);
 
+    /// <summary>The game folder was changed by something else (a restored backup): its version and everything in it may be others.</summary>
+    private async void OnOutsideChange(string folder)
+    {
+        if (_cts != null || _install == null || !GameStateWatch.Is(_install.Folder, folder)) return;
+        string mine = _install.Folder;
+        var install = await Task.Run(() => GameDetector.IsGtaVFolder(mine, _edition) ? ToInstall(mine) : null);
+        if (install == null || _cts != null || _install?.Folder != mine) return;
+        await SetInstallAsync(install); // the installed list refreshes with it
+    }
+
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        GameStateWatch.Changed -= OnOutsideChange;
         Loc.Instance.LanguageChanged -= RefreshFolderText;
         ThemeService.TierChanged -= ApplyTier;
     }
@@ -112,6 +123,8 @@ public partial class GtaVView : UserControl, IInstallHost
     {
         Loc.Instance.LanguageChanged -= RefreshFolderText;
         Loc.Instance.LanguageChanged += RefreshFolderText;
+        GameStateWatch.Changed -= OnOutsideChange;
+        GameStateWatch.Changed += OnOutsideChange;
         if (_install != null) return; // re-loaded (e.g. tab back) — keep state
 
         var app = (App)Application.Current;

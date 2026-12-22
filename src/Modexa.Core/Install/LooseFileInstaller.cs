@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using Modexa.Core.Engine;
+using System.IO;
 using System.Text;
 using Modexa.Core.Format;
 
@@ -92,6 +93,10 @@ public static class LooseFileInstaller
     {
         var existing = record.Files.FirstOrDefault(f => string.Equals(f.Dest, destRel, StringComparison.OrdinalIgnoreCase));
         if (existing != null) return existing;
+
+        // Modexa's own list and saved originals are never a mod's to write.
+        if (GameState.IsInside(record.GameFolder, destRel))
+            throw new ModInstallException(ModInstallException.Unsupported, $"A mod may not change the {GameState.FolderName} folder.");
 
         string dest = Path.Combine(record.GameFolder, destRel);
         var rec = new InstalledFile { Dest = destRel };

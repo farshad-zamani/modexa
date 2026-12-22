@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text.Json;
 
 namespace Modexa.Core.Install;
 
@@ -25,22 +24,28 @@ public sealed class BackupEntry
 
 /// <summary>
 /// Tracks file changes against a game folder and can revert them. Before overwriting a file it
-/// copies the original into the backups dir; files Modexa newly creates are recorded so revert can
-/// delete them. The log is a JSON manifest per game folder.
+/// copies the original aside; files Modexa newly creates are recorded so revert can delete them.
+/// The log and the originals live in the game folder (see <see cref="GameState"/>).
 /// </summary>
 public sealed class BackupSession
 {
+    public const string LogName = "session.json";
+
     private readonly string _gameFolder;
     private readonly string _logPath;
-    private readonly List<BackupEntry> _entries = new();
+    private readonly string _originals;
+    private readonly List<BackupEntry> _entries;
 
     public BackupSession(string gameFolder)
     {
         _gameFolder = gameFolder;
-        AppPaths.EnsureDir(AppPaths.BackupsDir);
-        string key = SafeKey(gameFolder);
-        _logPath = Path.Combine(AppPaths.BackupsDir, key + ".json");
-        _entries = LoadLog(_logPath);
+        _logPath = Path.Combine(GameState.Dir(gameFolder), LogName);
+        _originals = Path.Combine(GameState.Dir(gameFolder), "originals", "game");
+        lock (GameState.Gate)
+        {
+            EarlierData.MoveInto(gameFolder);
+            _entries = LoadLog();
+        }
     }
 
     /// <summary>Call before writing to <paramref name="relativePath"/> inside the game folder.</summary>
@@ -53,8 +58,7 @@ public sealed class BackupSession
 
         if (File.Exists(full))
         {
-            string backupName = $"{SafeKey(relativePath)}.{Guid.NewGuid():N}.bak";
-            string backupPath = Path.Combine(AppPaths.BackupsDir, backupName);
+            string backupPath = NewBackupPath(relativePath);
             try { File.Copy(full, backupPath, true); }
             catch { backupPath = ""; }
             _entries.Add(new BackupEntry
@@ -82,7 +86,7 @@ public sealed class BackupSession
         if (_entries.Any(e => string.Equals(e.ArchiveEntryPath, entry, StringComparison.OrdinalIgnoreCase)
                               && string.Equals(e.RelativePath, archiveRelativePath, StringComparison.OrdinalIgnoreCase)))
             return;
-        string backupPath = Path.Combine(AppPaths.BackupsDir, $"{SafeKey(archiveRelativePath + "_" + entry)}.{Guid.NewGuid():N}.bak");
+        string backupPath = NewBackupPath(archiveRelativePath + "_" + entry);
         File.WriteAllBytes(backupPath, originalContent);
         _entries.Add(new BackupEntry
         {
@@ -136,8 +140,21 @@ public sealed class BackupSession
         }
 
         PruneEmptyDirs(touchedDirs);
+        foreach (var e in _entries)
+            try { if (!string.IsNullOrEmpty(e.OriginalBackup)) File.Delete(e.OriginalBackup); } catch { }
         _entries.Clear();
         Save();
+        GameState.Tidy(_gameFolder);
+    }
+
+    private string NewBackupPath(string name)
+    {
+        GameState.Prepare(_gameFolder);
+        AppPaths.EnsureDir(_originals);
+        string safe = SafeKey(name);
+        // Kept short: the game folder's own path already counts towards Windows' length limit.
+        if (safe.Length > 40) safe = safe[^40..];
+        return Path.Combine(_originals, $"{safe}.{Guid.NewGuid():N}.bak");
     }
 
     /// <summary>Removes folders Modexa created that are now empty (deepest first, never the game root).</summary>
@@ -202,18 +219,21 @@ public sealed class BackupSession
 
     private void Save()
     {
-        try { File.WriteAllText(_logPath, JsonSerializer.Serialize(_entries)); } catch { }
-    }
-
-    private static List<BackupEntry> LoadLog(string path)
-    {
         try
         {
-            if (File.Exists(path))
-                return JsonSerializer.Deserialize<List<BackupEntry>>(File.ReadAllText(path)) ?? new();
+            lock (GameState.Gate)
+            {
+                if (_entries.Count > 0) GameState.WriteJson(_gameFolder, _logPath, _entries);
+                else if (File.Exists(_logPath)) File.Delete(_logPath);
+            }
         }
-        catch { }
-        return new();
+        catch (Exception ex) { Diagnostics.Log.Error("Save the backup log", ex); }
+    }
+
+    private List<BackupEntry> LoadLog()
+    {
+        try { return GameState.ReadJson<List<BackupEntry>>(_gameFolder, _logPath) ?? new(); }
+        catch (Exception ex) { Diagnostics.Log.Error("Read the backup log", ex); return new(); }
     }
 
     private static string SafeKey(string s)

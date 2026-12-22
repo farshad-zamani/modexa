@@ -32,7 +32,7 @@ public static class ImgInstaller
         {
             string root = Path.GetFullPath(gameFolder).TrimEnd('\\') + "\\";
             foreach (var f in Directory.EnumerateFiles(root, "*.img", SearchOption.AllDirectories))
-                list.Add(Path.GetRelativePath(root, f));
+                if (!GameState.IsInside(gameFolder, f)) list.Add(Path.GetRelativePath(root, f));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         list.Sort(StringComparer.OrdinalIgnoreCase);

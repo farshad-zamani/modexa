@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text.Json;
 using Modexa.Core.Format;
 
 namespace Modexa.Core.Install;
@@ -171,57 +170,49 @@ public sealed class ModInstallRecord
         .Select(Rpf.ModsArchives.Normalize).Distinct(StringComparer.OrdinalIgnoreCase);
 }
 
-/// <summary>Persistent list of installed mods (JSON in the user data folder).</summary>
+/// <summary>The installed mods. Each game folder keeps its own list (see <see cref="GameState"/>).</summary>
 public static class InstalledModsStore
 {
-    private static readonly object Gate = new();
-    private static string StorePath => AppPaths.InstalledModsFile;
-
+    /// <summary>Installed mods of every game folder Modexa knows.</summary>
     public static List<ModInstallRecord> All()
-    {
-        lock (Gate) return Load();
-    }
+        => GameState.KnownFolders().SelectMany(f => GameState.Read(f).Installed).ToList();
 
     /// <summary>Mods installed into one game folder, oldest first.</summary>
     public static List<ModInstallRecord> ForFolder(string gameFolder)
-        => All().Where(r => SameFolder(r.GameFolder, gameFolder)).OrderBy(r => r.InstalledUtc).ToList();
-
-    public static ModInstallRecord? Get(string id) => All().FirstOrDefault(r => r.Id == id);
+        => GameState.Read(gameFolder).Installed.OrderBy(r => r.InstalledUtc).ToList();
 
     public static void Add(ModInstallRecord record)
-    {
-        lock (Gate)
+        => GameState.Edit(record.GameFolder, doc =>
         {
-            var list = Load();
-            list.RemoveAll(r => r.Id == record.Id);
-            list.Add(record);
-            Save(list);
-        }
-    }
+            doc.Installed.RemoveAll(r => r.Id == record.Id);
+            doc.Installed.Add(record);
+        });
 
     /// <summary>Replaces stored records with these versions (same Id).</summary>
     public static void Update(IEnumerable<ModInstallRecord> records)
     {
-        lock (Gate)
-        {
-            var list = Load();
-            foreach (var r in records)
+        foreach (var folder in records.GroupBy(r => GameState.Root(r.GameFolder), StringComparer.OrdinalIgnoreCase))
+            TryEdit(folder.Key, doc =>
             {
-                int i = list.FindIndex(x => x.Id == r.Id);
-                if (i >= 0) list[i] = r;
-            }
-            Save(list);
-        }
+                foreach (var r in folder)
+                {
+                    int i = doc.Installed.FindIndex(x => x.Id == r.Id);
+                    if (i >= 0) doc.Installed[i] = r;
+                }
+            });
     }
 
-    public static void Remove(string id)
+    /// <summary>Takes a mod off its own game folder's list (a copy of that folder keeps its own).</summary>
+    public static void Remove(ModInstallRecord record)
     {
-        lock (Gate)
-        {
-            var list = Load();
-            list.RemoveAll(r => r.Id == id);
-            Save(list);
-        }
+        if (GameState.Read(record.GameFolder).Installed.Any(r => r.Id == record.Id))
+            TryEdit(record.GameFolder, doc => doc.Installed.RemoveAll(r => r.Id == record.Id));
+    }
+
+    private static void TryEdit(string folder, Action<GameStateDoc> change)
+    {
+        try { GameState.Edit(folder, change); }
+        catch (Exception ex) { Diagnostics.Log.Error($"Save the mod list of {folder}", ex); }
     }
 
     public static bool SameFolder(string? a, string? b)
@@ -233,27 +224,5 @@ public static class InstalledModsStore
                 StringComparison.OrdinalIgnoreCase);
         }
         catch { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
-    }
-
-    private static List<ModInstallRecord> Load()
-    {
-        try
-        {
-            if (File.Exists(StorePath))
-                return JsonSerializer.Deserialize<List<ModInstallRecord>>(File.ReadAllText(StorePath)) ?? new();
-        }
-        catch { }
-        return new();
-    }
-
-    private static void Save(List<ModInstallRecord> list)
-    {
-        try
-        {
-            AppPaths.WriteAllTextAtomic(StorePath,
-                JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true }),
-                System.Text.Encoding.UTF8);
-        }
-        catch { }
     }
 }

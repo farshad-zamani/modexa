@@ -453,12 +453,12 @@ internal static class LocStrings
         ["Rdr2_RunnerDone"] = "The Mod Runner for your game version is installed.",
         ["Sug_Desc"] = "Mods picked by Modexa. Install one with a click, or open its page.",
         ["Sug_FarsiSaz_Title"] = "Free FarsiSaz Persian mod",
-        ["Sug_FarsiSaz_Desc"] = "Persian text and font for Red Dead Redemption 2. Its files are copied into the game folder.",
+        ["Sug_FarsiSaz_Desc"] = "The dialogue subtitles of the game's missions become Persian.\nFor RDR2 mods to work, set Graphics API to Vulkan in the game's graphics settings.",
         ["Sug_FarsiSaz_Creator"] = "Creator: FarsiSaz",
         ["Mods_Place_Hint"] = "Enter a folder inside the game folder, e.g. plugins\\MyMod  or  update\\common\\data",
         ["ProBuy_Button"] = "Buy Pro",
         ["ProBuy_Title"] = "Modexa Pro",
-        ["ProBuy_Features"] = "Install any mod on GTA V: archives, folders, add-ons, script mods and single game files\nPlace a mod's files by hand wherever its author says\nClean launch and one-click full revert of your game\nThe exclusive black & gold Pro look",
+        ["ProBuy_Features"] = "✓ Installs about 99% of GTA V mods automatically: from add-on vehicles and custom maps to scripts and other common mod formats.\n✓ Smart detection of the mod type and where it goes: just give the app the mod file or archive. Modexa recognizes it and installs it in the right place, with no folder hunting or editing code by hand.\n✓ Install dozens of mods at once: drag and drop several add-on vehicles, maps or scripts and install them all in one go.\n✓ Full control over installed mods: easily disable any mod or remove it completely, without deleting files by hand, and get your files back the way they were.\n✓ 2 new exclusive looks: two extra themes to make Modexa your own.\nWith Modexa Pro, installing and managing GTA V mods takes just a few clicks!",
         ["ProBuy_Action"] = "Buy Modexa Pro",
         ["Tab_Prepare"] = "Prepare for mods",
         ["Tab_Mods"] = "Installed mods",
@@ -478,6 +478,8 @@ internal static class LocStrings
         ["Img_SameNames"] = "Two of the files are both called {0}; an archive can't hold both, so nothing was installed.",
         ["Mods_Place_HintImg"] = "Enter a folder inside the game folder, e.g. plugins\\MyMod  or  update\\common\\data  , or an archive, e.g. pc\\models\\cdimages\\vehicles.img",
         ["Mods_PlaceArchive"] = "Archive: {0}",
+        ["Mods_Backup_Note"] = "Works with GTA V Backup Manager Pro: restore any backup you made with it and your mods stay manageable here.",
+        ["Mods_Backup_Link"] = "Get Backup Manager Pro",
     };
 
     public static readonly Dictionary<string, string> Fa = new(StringComparer.Ordinal)
@@ -912,12 +914,12 @@ internal static class LocStrings
         ["Rdr2_RunnerDone"] = "مادرانر مخصوص نسخه‌ی بازی شما نصب شد.",
         ["Sug_Desc"] = "مادهای پیشنهادی مادکسا. با یک کلیک نصب کنید یا صفحه‌ی ماد را باز کنید.",
         ["Sug_FarsiSaz_Title"] = "ماد فارسی ساز رایگان",
-        ["Sug_FarsiSaz_Desc"] = "متن و فونت فارسی برای Red Dead Redemption 2. فایل‌های آن در پوشه‌ی اصلی بازی کپی می‌شوند.",
+        ["Sug_FarsiSaz_Desc"] = "زیرنویس دیالوگ‌های مأموریت‌های بازی فارسی می‌شود.\nبرای کار کردن ماد های رد دد 2، تو تنظیمات گرافیکی بازی، گرافیک API رو روی ولکان قرار بدید.",
         ["Sug_FarsiSaz_Creator"] = "سازنده: فارسی ساز",
         ["Mods_Place_Hint"] = "پوشه‌ای داخل پوشه‌ی بازی وارد کنید، مثلاً plugins\\MyMod  یا  update\\common\\data",
         ["ProBuy_Button"] = "خرید پرو",
         ["ProBuy_Title"] = "مادکسا پرو",
-        ["ProBuy_Features"] = "نصب هر مادی روی GTA V: فایل فشرده، پوشه، ادآن، ماد اسکریپتی و فایل‌های تکی بازی\nقرار دادن دستی فایل‌های ماد در هر جایی که سازنده‌اش گفته\nاجرای تمیز و بازگردانی کامل بازی تنها با یک کلیک\nپوسته‌ی اختصاصی مشکی و طلایی نسخه‌ی پرو",
+        ["ProBuy_Features"] = "✓ نصب خودکار تقریباً ۹۹٪ مادهای GTA V؛ از ماشین‌های Add-on و مپ‌های اختصاصی گرفته تا اسکریپت‌ها و سایر فرمت‌های رایج ماد.\n✓ تشخیص هوشمند نوع ماد و مسیر نصب: کافی است فایل یا آرشیو ماد را به برنامه بدهید؛ مادکسا نوع فایل و محل نصب مناسب را تشخیص می‌دهد و بدون نیاز به جست‌وجوی پوشه‌ها یا ویرایش دستی کدها، آن را نصب می‌کند.\n✓ نصب هم‌زمان ده‌ها ماد: چندین ماشین Add-on، مپ یا اسکریپت را با کشیدن و رها کردن (Drag & Drop) وارد کنید و همه را سریع و یک‌جا نصب کنید.\n✓ مدیریت کامل مادهای نصب‌شده: هر ماد را به‌راحتی غیرفعال کنید یا به‌صورت کامل حذف کنید؛ بدون دردسرهای حذف دستی فایل‌ها و با امکان بازگرداندن فایل‌ها به وضعیت قبل.\n✓ ۲ پوسته اختصاصی جدید: دسترسی به دو تم ظاهری اضافه برای شخصی‌سازی محیط مادکسا.\nبا مادکسا پرو، نصب و مدیریت مادهای GTA V را به چند کلیک ساده تبدیل کنید!",
         ["ProBuy_Action"] = "خرید نسخه‌ی پرو",
         ["Tab_Prepare"] = "آماده‌سازی نصب ماد",
         ["Tab_Mods"] = "مادهای نصب شده",
@@ -937,5 +939,7 @@ internal static class LocStrings
         ["Img_SameNames"] = "دو فایل هر دو {0} نام دارند و آرشیو نمی‌تواند هر دو را نگه دارد، برای همین چیزی نصب نشد.",
         ["Mods_Place_HintImg"] = "پوشه‌ای داخل پوشه‌ی بازی وارد کنید، مثلاً plugins\\MyMod  یا  update\\common\\data  ، یا یک آرشیو، مثلاً pc\\models\\cdimages\\vehicles.img",
         ["Mods_PlaceArchive"] = "آرشیو: {0}",
+        ["Mods_Backup_Note"] = "پشتیبانی از GTA V Backup Manager Pro: بازیِ مادشده با مادکسا را از هر بک‌آپ آن برگردانید؛ مادها بدون مشکل مدیریت می‌شوند.",
+        ["Mods_Backup_Link"] = "دریافت Backup Manager Pro",
     };
 }

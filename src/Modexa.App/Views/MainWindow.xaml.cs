@@ -48,6 +48,10 @@ public partial class MainWindow : Window, INavigator
 
         GoHome();
 
+        // A restored backup (or a game update) is noticed and the open page reads the folder again.
+        GameStateWatch.Start(this);
+        _ = Task.Run(() => InstalledModsStore.All()); // mods installed before this version move into their game folders
+
         var app = (App)Application.Current;
         if (!string.IsNullOrWhiteSpace(app.PendingOpenPath))
         {
@@ -213,8 +217,19 @@ public partial class MainWindow : Window, INavigator
         head.Children.Add(title);
         ProPopupBody.Children.Add(head);
 
-        foreach (var line in info.Features.Pick(rtl).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        var lines = info.Features.Pick(rtl).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        bool marked = lines.Any(l => l.StartsWith('✓')); // a text with its own ticks: the lines without one are plain
+        foreach (var raw in lines)
         {
+            if (marked && !raw.StartsWith('✓'))
+            {
+                var plain = new TextBlock { Text = raw, TextWrapping = TextWrapping.Wrap, FontSize = 13.5, FontWeight = FontWeights.SemiBold, LineHeight = 20,
+                    Margin = new Thickness(0, 4, 0, 6) };
+                plain.SetResourceReference(TextBlock.ForegroundProperty, "Text.Primary");
+                ProPopupBody.Children.Add(plain);
+                continue;
+            }
+            string line = raw.TrimStart('✓', ' ');
             var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -233,6 +248,7 @@ public partial class MainWindow : Window, INavigator
             HorizontalAlignment = HorizontalAlignment.Stretch };
         buy.Click += (_, _) => { ProPopup.IsOpen = false; OpenUrl(info.Url); };
         ProPopupBody.Children.Add(buy);
+        ProPopupScroll.MaxHeight = Math.Max(360, SystemParameters.WorkArea.Height - 160);
     }
 
     /// <summary>The look changed (license tier, or the user's pick from the theme menu).</summary>

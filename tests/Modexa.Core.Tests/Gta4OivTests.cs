@@ -22,7 +22,7 @@ public class Gta4OivTests : IDisposable
 
     public void Dispose()
     {
-        foreach (var r in InstalledModsStore.ForFolder(Game)) InstalledModsStore.Remove(r.Id);
+        foreach (var r in InstalledModsStore.ForFolder(Game)) InstalledModsStore.Remove(r);
         try { Directory.Delete(_root, true); } catch { }
     }
 

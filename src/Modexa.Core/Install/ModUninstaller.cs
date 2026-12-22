@@ -51,7 +51,7 @@ public static class ModUninstaller
         foreach (var r in Enumerable.Reverse(InstalledModsStore.ForFolder(gameFolder)))
         {
             // Reload: earlier uninstalls may have handed originals over to this record.
-            var current = InstalledModsStore.Get(r.Id) ?? r;
+            var current = InstalledModsStore.ForFolder(gameFolder).FirstOrDefault(x => x.Id == r.Id) ?? r;
             step?.Report(current.Name);
             errors.AddRange(Uninstall(current, step).Errors.Select(e => $"{current.Name}: {e}"));
         }
@@ -68,12 +68,12 @@ public static class ModUninstaller
     private static UninstallResult UninstallCore(ModInstallRecord record, IProgress<string>? step)
     {
         var result = new UninstallResult();
-        var all = InstalledModsStore.All();
+        var all = InstalledModsStore.ForFolder(record.GameFolder);
         // Use the stored version: other uninstalls may have handed originals over to it since the
         // caller loaded its copy.
         record = all.FirstOrDefault(x => x.Id == record.Id) ?? record;
         string folder = record.GameFolder;
-        var others = all.Where(r => r.Id != record.Id && InstalledModsStore.SameFolder(r.GameFolder, folder)).ToList();
+        var others = all.Where(r => r.Id != record.Id).ToList();
         var later = others.Where(r => r.InstalledUtc >= record.InstalledUtc).OrderBy(r => r.InstalledUtc).ToList();
 
         // Archive copies only this mod used go away as a whole (nothing inside needs undoing).
@@ -152,11 +152,12 @@ public static class ModUninstaller
 
         if (result.Success)
         {
-            InstalledModsStore.Remove(record.Id);
+            InstalledModsStore.Remove(record);
             try
             {
                 string dir = ModBackups.DirFor(record);
                 if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                GameState.Tidy(folder);
             }
             catch { /* stale backups are harmless */ }
             Log.Info($"Uninstalled '{record.Name}' from {folder} ({released.Count} archive copies removed, {result.FreedBytes / (1024 * 1024)} MB freed)");

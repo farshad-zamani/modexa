@@ -3,10 +3,11 @@ using System.Text;
 
 namespace Modexa.Core.Install;
 
-/// <summary>Where a mod's saved originals live, and small helpers used by install / uninstall.</summary>
+/// <summary>Where a mod's saved originals live (inside its game folder), and small helpers used by install / uninstall.</summary>
 public static class ModBackups
 {
-    public static string DirFor(ModInstallRecord record) => Path.Combine(AppPaths.BackupsDir, "mods", record.Id);
+    public static string DirFor(ModInstallRecord record) => Path.Combine(
+        string.IsNullOrWhiteSpace(record.GameFolder) ? AppPaths.CacheDir : GameState.Dir(record.GameFolder), "originals", record.Id);
 
     /// <summary>Keeps a mod's picture beside its backups (shown in the installed lists); never fails the install.</summary>
     public static void SaveIcon(ModInstallRecord record, byte[]? icon)

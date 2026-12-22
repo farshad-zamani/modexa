@@ -115,7 +115,7 @@ public static class ModActions
             forget = items.Where(i => i.Disabled != null).Select(i => i.Disabled!).ToList();
         }
 
-        foreach (var d in forget) DisabledModsStore.Remove(d.Id);
+        foreach (var d in forget) DisabledModsStore.Discard(d.GameFolder, d.Id);
         if (records.Count == 0)
             return new ModResult(true, string.Join("\n", forget.Select(d => Loc.Instance.Format("Mods_Removed_Disabled", d.Name))));
         var result = await ModInstallService.UninstallAsync(records, phase);
@@ -142,7 +142,8 @@ public static class ModActions
                     if (Directory.Exists(dir)) Directory.Delete(dir, true);
                 }
                 catch { }
-                InstalledModsStore.Remove(r.Id);
+                InstalledModsStore.Remove(r);
+                GameState.Tidy(r.GameFolder);
             }
         });
         return new ModResult(true, "");
@@ -225,8 +226,8 @@ public static class ModActions
                 OriginalPath = r.Setup == null ? path : null,
                 InstalledUtc = r.InstalledUtc
             };
-            if (r.Setup == null) entry.KeptPath = await Task.Run(() => DisabledModsStore.Keep(entry.Id, path));
-            entry.IconFile = DisabledModsStore.KeepIcon(entry.Id, r.IconFile);
+            if (r.Setup == null) entry.KeptPath = await Task.Run(() => DisabledModsStore.Keep(entry.GameFolder, entry.Id, path));
+            entry.IconFile = DisabledModsStore.KeepIcon(entry.GameFolder, entry.Id, r.IconFile);
 
             var stepProgress = new Progress<string>(s => phase.Report(new InstallPhase("Mods_Disabling", null, s.Replace('/', '\\'), step, title, icon)));
             var un = await Task.Run(() => ModUninstaller.Uninstall(r, stepProgress));
@@ -237,7 +238,7 @@ public static class ModActions
             }
             else
             {
-                DisabledModsStore.Remove(entry.Id); // nothing was turned off: keep nothing
+                DisabledModsStore.Discard(entry.GameFolder, entry.Id); // nothing was turned off: keep nothing
                 errors.AddRange(un.Errors.Select(e => plan.Count > 1 ? $"{title}: {e}" : e));
             }
         }
@@ -281,7 +282,7 @@ public static class ModActions
             // Installed again meanwhile (from the same file): nothing to do but forget the entry.
             if (InstalledModsStore.ForFolder(m.GameFolder).Any(r => string.Equals(r.Source, m.Source, StringComparison.OrdinalIgnoreCase)))
             {
-                DisabledModsStore.Remove(m.Id);
+                DisabledModsStore.Discard(m.GameFolder, m.Id);
                 continue;
             }
             string? path = m.AvailablePath();
@@ -306,7 +307,7 @@ public static class ModActions
                     if (!string.IsNullOrWhiteSpace(m.Note)) rec!.Note = m.Note; // the note comes back with the mod
                     InstalledModsStore.Update(new[] { rec! });
                 }
-                DisabledModsStore.Remove(m.Id);
+                DisabledModsStore.Discard(m.GameFolder, m.Id);
             }
         }
 
@@ -336,7 +337,7 @@ public static class ModActions
                 back.Note = m.Note;
                 InstalledModsStore.Update(new[] { back });
             }
-            DisabledModsStore.Remove(m.Id);
+            DisabledModsStore.Discard(m.GameFolder, m.Id);
             return new ModResult(true, Loc.Instance.Format("Mods_Installed_Ok", m.Name));
         }
         catch (Exception ex)

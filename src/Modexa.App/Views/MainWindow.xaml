@@ -130,11 +130,13 @@
                     <Popup x:Name="ProPopup" PlacementTarget="{Binding ElementName=BtnBuyPro}" Placement="Bottom"
                            StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6">
                         <Border Background="{DynamicResource Bg.Dialog}" BorderBrush="{DynamicResource Gold}"
-                                BorderThickness="1" CornerRadius="14" Padding="22,20" Margin="0,0,14,14" Width="400">
+                                BorderThickness="1" CornerRadius="14" Padding="22,20" Margin="0,0,14,14" Width="460">
                             <Border.Effect>
                                 <DropShadowEffect Color="Black" BlurRadius="20" ShadowDepth="0" Opacity="0.6"/>
                             </Border.Effect>
-                            <StackPanel x:Name="ProPopupBody"/>
+                            <ScrollViewer x:Name="ProPopupScroll" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="ProPopupBody"/>
+                            </ScrollViewer>
                         </Border>
                     </Popup>
                 </StackPanel>

@@ -1,6 +1,5 @@
-﻿using System.IO;
+using System.IO;
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using Modexa.Core.Format;
 
 namespace Modexa.Core.Install;
@@ -48,50 +47,45 @@ public sealed class DisabledMod
     }
 }
 
-/// <summary>Persistent list of disabled mods (JSON next to the installed-mods list).</summary>
+/// <summary>The disabled mods. Each game folder keeps its own list and the kept mod files (see <see cref="GameState"/>).</summary>
 public static class DisabledModsStore
 {
-    private static readonly object Gate = new();
-    private static string StorePath => Path.Combine(AppPaths.DataDir, "disabled-mods.json");
-
     /// <summary>Folder holding a disabled mod's kept file and icon.</summary>
-    public static string DirFor(string id) => Path.Combine(AppPaths.DataDir, "disabled", id);
+    public static string DirFor(string gameFolder, string id) => Path.Combine(GameState.Dir(gameFolder), "kept", id);
 
     public static List<DisabledMod> All()
-    {
-        lock (Gate) return Load();
-    }
+        => GameState.KnownFolders().SelectMany(f => GameState.Read(f).Disabled).ToList();
 
     public static List<DisabledMod> ForFolder(string gameFolder)
-        => All().Where(d => InstalledModsStore.SameFolder(d.GameFolder, gameFolder)).OrderBy(d => d.InstalledUtc).ToList();
+        => GameState.Read(gameFolder).Disabled.OrderBy(d => d.InstalledUtc).ToList();
 
     public static void Add(DisabledMod mod)
-    {
-        lock (Gate)
+        => GameState.Edit(mod.GameFolder, doc =>
         {
-            var list = Load();
-            list.RemoveAll(d => d.Id == mod.Id);
-            list.Add(mod);
-            Save(list);
-        }
-    }
+            doc.Disabled.RemoveAll(d => d.Id == mod.Id);
+            doc.Disabled.Add(mod);
+        });
 
     /// <summary>Forgets a disabled mod and deletes Modexa's kept copy of it (never the user's own file).</summary>
-    public static void Remove(string id)
+    public static void Remove(DisabledMod mod) => Discard(mod.GameFolder, mod.Id);
+
+    /// <summary>The same by id; also clears a kept copy whose entry was never saved.</summary>
+    public static void Discard(string gameFolder, string id)
     {
-        lock (Gate)
+        try
         {
-            var list = Load();
-            list.RemoveAll(d => d.Id == id);
-            Save(list);
+            if (GameState.Read(gameFolder).Disabled.Any(d => d.Id == id))
+                GameState.Edit(gameFolder, doc => doc.Disabled.RemoveAll(d => d.Id == id));
         }
-        try { string dir = DirFor(id); if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+        catch (Exception ex) { Diagnostics.Log.Error($"Save the mod list of {gameFolder}", ex); }
+        try { string dir = DirFor(gameFolder, id); if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+        GameState.Tidy(gameFolder);
     }
 
     /// <summary>A prepare step installed again: its disabled entry is no longer needed.</summary>
     public static void RemoveSetup(string gameFolder, Prepare.PrepareStep step)
     {
-        foreach (var d in ForFolder(gameFolder).Where(d => d.Setup == step)) Remove(d.Id);
+        foreach (var d in ForFolder(gameFolder).Where(d => d.Setup == step)) Discard(gameFolder, d.Id);
     }
 
     /// <summary>A mod installed again from the same file replaces its disabled entry.</summary>
@@ -99,7 +93,7 @@ public static class DisabledModsStore
     {
         if (string.IsNullOrWhiteSpace(source)) return;
         foreach (var d in ForFolder(gameFolder).Where(d => string.Equals(d.Source, source, StringComparison.OrdinalIgnoreCase)))
-            Remove(d.Id);
+            Discard(gameFolder, d.Id);
     }
 
     /// <summary>Other disabled parts of the same split mod (same name and author, same game folder).</summary>
@@ -111,31 +105,71 @@ public static class DisabledModsStore
             .ToList();
 
     /// <summary>
-    /// Keeps the mod file for later without copying it: a hard link in Modexa's data folder (same
-    /// drive only; then it survives the user deleting or moving the download). Returns null when no
-    /// link could be made — the original path is then used.
+    /// Keeps the mod (a file or a folder) in the game folder, so it travels with the game: a hard link when it is on the
+    /// same drive (no extra space), otherwise a copy. Returns null when neither could be done — the original path is
+    /// then used.
     /// </summary>
-    public static string? Keep(string id, string sourceFile)
+    public static string? Keep(string gameFolder, string id, string source)
     {
         try
         {
-            if (!File.Exists(sourceFile)) return null;
-            string dir = DirFor(id);
+            bool folder = Directory.Exists(source);
+            if (!folder && !File.Exists(source)) return null;
+            string full = Path.GetFullPath(source).TrimEnd('\\', '/');
+            string state = GameState.Dir(gameFolder);
+            // Never a folder that holds the destination itself.
+            if (folder && (state + "\\").StartsWith(full + "\\", StringComparison.OrdinalIgnoreCase)) return null;
+
+            GameState.Prepare(gameFolder);
+            string dir = DirFor(gameFolder, id);
             AppPaths.EnsureDir(dir);
-            string dest = Path.Combine(dir, Path.GetFileName(sourceFile));
-            if (File.Exists(dest)) File.Delete(dest);
-            return CreateHardLink(dest, sourceFile, IntPtr.Zero) ? dest : null;
+            string dest = Path.Combine(dir, Path.GetFileName(full));
+            var earlier = ForFolder(gameFolder).FirstOrDefault(d => string.Equals(d.OriginalPath, source, StringComparison.OrdinalIgnoreCase));
+            string? twin = earlier?.KeptPath;
+            var files = folder
+                ? Directory.GetFiles(full, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(full, f)).ToList()
+                : new List<string> { "" };
+            foreach (var rel in files)
+            {
+                string from = rel.Length == 0 ? full : Path.Combine(full, rel);
+                string to = rel.Length == 0 ? dest : Path.Combine(dest, rel);
+                AppPaths.EnsureDir(Path.GetDirectoryName(to)!);
+                if (File.Exists(to)) File.Delete(to);
+                if (CreateHardLink(to, from, IntPtr.Zero)) continue;
+                // Another part of the same file already copied here: share that copy.
+                string? shared = twin == null ? null : rel.Length == 0 ? twin : Path.Combine(twin, rel);
+                if (shared != null && File.Exists(shared) && new FileInfo(shared).Length == new FileInfo(from).Length
+                    && CreateHardLink(to, shared, IntPtr.Zero)) continue;
+                if (!RoomFor(to, new FileInfo(from).Length)) { Directory.Delete(dir, true); return null; }
+                File.Copy(from, to, overwrite: true);
+            }
+            return dest;
         }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Keep disabled mod", ex);
+            try { Directory.Delete(DirFor(gameFolder, id), true); } catch { }
+            return null;
+        }
+    }
+
+    private static bool RoomFor(string dest, long bytes)
+    {
+        try
+        {
+            var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dest))!);
+            return !drive.IsReady || drive.AvailableFreeSpace > bytes + 256L * 1024 * 1024;
+        }
+        catch (ArgumentException) { return true; } // a network path: let the copy report it
     }
 
     /// <summary>Copies the mod's icon next to the kept file (the mod's backups folder goes away on uninstall).</summary>
-    public static string? KeepIcon(string id, string? iconFile)
+    public static string? KeepIcon(string gameFolder, string id, string? iconFile)
     {
         try
         {
             if (string.IsNullOrWhiteSpace(iconFile) || !File.Exists(iconFile)) return null;
-            string dir = DirFor(id);
+            string dir = DirFor(gameFolder, id);
             AppPaths.EnsureDir(dir);
             string dest = Path.Combine(dir, "icon.png");
             File.Copy(iconFile, dest, true);
@@ -146,26 +180,4 @@ public static class DisabledModsStore
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool CreateHardLink(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
-
-    private static List<DisabledMod> Load()
-    {
-        try
-        {
-            if (File.Exists(StorePath))
-                return JsonSerializer.Deserialize<List<DisabledMod>>(File.ReadAllText(StorePath)) ?? new();
-        }
-        catch { }
-        return new();
-    }
-
-    private static void Save(List<DisabledMod> list)
-    {
-        try
-        {
-            AppPaths.WriteAllTextAtomic(StorePath,
-                JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true }),
-                System.Text.Encoding.UTF8);
-        }
-        catch { }
-    }
 }

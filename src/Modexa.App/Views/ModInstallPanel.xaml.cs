@@ -46,12 +46,15 @@ public partial class ModInstallPanel : UserControl, IModListHost
             Loc.Instance.LanguageChanged += RefreshTexts;
             ThemeService.TierChanged -= OnTier;
             ThemeService.TierChanged += OnTier;
+            GameStateWatch.Changed -= OnOutsideChange;
+            GameStateWatch.Changed += OnOutsideChange;
             RefreshTexts();
         };
         Unloaded += (_, _) =>
         {
             Loc.Instance.LanguageChanged -= RefreshTexts;
             ThemeService.TierChanged -= OnTier;
+            GameStateWatch.Changed -= OnOutsideChange;
         };
     }
 
@@ -72,6 +75,15 @@ public partial class ModInstallPanel : UserControl, IModListHost
 
     private void OnTier(LicenseTier _) => RefreshTexts();
 
+    private void Backup_Click(object sender, RoutedEventArgs e) => MainWindow.OpenUrl(Modexa.Core.Remote.Endpoints.BackupManagerPro);
+
+    /// <summary>The game folder was changed by something else (a restored backup): read it again.</summary>
+    private void OnOutsideChange(string folder)
+    {
+        // A game page sets the target again (and so refreshes) by itself; this covers the list alone.
+        if (!_busy && GameStateWatch.Is(_target?.Folder, folder)) Refresh();
+    }
+
     private void RefreshTexts()
     {
         bool pro = ThemeService.CurrentTier == LicenseTier.Pro;
@@ -79,6 +91,7 @@ public partial class ModInstallPanel : UserControl, IModListHost
         DropHint.Text = Loc.Instance[Cyberpunk ? "Mods_Drop_Hint_Cp" : Gta4 ? "Mods_Drop_Hint_Gta4" : Rdr2 ? "Mods_Drop_Hint_Rdr2"
             : GtaV ? (pro ? "Mods_Drop_Hint_GtaV_Pro" : "Mods_Drop_Hint_GtaV") : "Mods_Drop_Hint_Other"];
         BtnChooseFolder.Visibility = GtaV || Cyberpunk || Gta4 || Rdr2 ? Visibility.Visible : Visibility.Collapsed;
+        BackupNote.Visibility = GtaV ? Visibility.Visible : Visibility.Collapsed;
         Refresh(); // rows are built in code: rebuild them in the new language / direction
     }
 

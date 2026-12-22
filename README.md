@@ -32,12 +32,12 @@ and remove any mod again just as cleanly.
 Windows 10/11 x64. The installer is not code-signed yet, so Windows SmartScreen may show
 "Windows protected your PC": choose **More info → Run anyway**.
 
-## What's new in 1.10.0
+## What's new in 1.11.0
 
-- **GTA IV:** when Modexa isn't sure where a part of a mod goes, that part gets its own row: choose its place, or leave it unticked and install the rest.
-- **GTA IV:** the place Modexa picked for a mod can be changed, and mod files made for the game's archives (.img) can now be installed.
-- **Every game:** a mod's own folder is copied whole, whatever the files inside it are.
-- A clear warning when a mod has many parts that could clash with each other.
+- **Works with [GTA V Backup Manager Pro](https://rockstargame.ir/shop/games/virtual-products/applications/gta-v-backup-manager-pro/):** restore any backup you made with it and Modexa still manages the mods in that game.
+- Modexa notices a restored backup by itself and refreshes the list.
+- A clearer Persian subtitle mod card for Red Dead Redemption 2, and text-only suggested mods.
+- The app's version is shown at the bottom of the window.
 
 ## What it does
 
@@ -118,6 +118,9 @@ Filter chips (OIV Setup, Add-on, Script, ASI, Core Mods…) and a search box fin
 can be added to any mod. A mod whose files are no longer in the game (another tool, a restored backup) is shown dimmed
 and can be taken off the list with one click.
 
+The list stays with the game: a copy or a restored backup of the game folder shows its own mods — for example
+after restoring with [GTA V Backup Manager Pro](https://rockstargame.ir/shop/games/virtual-products/applications/gta-v-backup-manager-pro/).
+
 ### Cyberpunk 2077 — free
 Install a Cyberpunk 2077 mod straight from its `.zip` / `.rar` / `.7z` or folder: Modexa recognises the game's own
 folders inside it (`archive`, `bin`, `r6`, `red4ext`…), picks the version made for your game's patch when a mod
@@ -141,7 +144,7 @@ Give Modexa several mod files (or folders, or archives) together and it shows on
 you don't want and install all with one button. This works on every game that installs mods from files.
 
 ### Every game page: three tabs
-**Prepare for mods**, **Installed mods** and **Suggested mods** (boxes with a picture, a short text and a one-click install or a
+**Prepare for mods**, **Installed mods** and **Suggested mods** (boxes with a short text and a one-click install or a
 link to the mod's page). Under the game folder, **Don't have the game? Click here!** opens a web search for downloading it.
 The latest articles of WTMod.com slide along the top, banners and the suggested mods are chosen on the site, and a wide
 banner floats at the bottom — all of it managed from the site, per game, with sensible built-in defaults when the site has nothing to say.
@@ -201,7 +204,7 @@ server components are not part of this repository. Third-party binaries that off
 (OpenIV mods-folder loader, the archive key bundle) are not committed either; without them a source
 build can't create the editable `update.rpf` by itself.
 
-Data lives in `%LocalAppData%\Modexa` (settings, logs, backups, the installed-mods list). Put an empty
+Settings and logs live in `%LocalAppData%\Modexa`; each game's installed-mods list stays with that game. Put an empty
 `portable.txt` next to `Modexa.exe` to keep it next to the program instead.
 
 ## Thanks

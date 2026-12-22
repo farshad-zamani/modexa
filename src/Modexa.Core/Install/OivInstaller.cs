@@ -183,8 +183,8 @@ public static class OivInstaller
     public static OivResult Apply(OivPackage pkg, string gameFolder, ModInstallRecord record, OivApplyOptions? options = null)
     {
         var result = new OivResult();
+        record.GameFolder = gameFolder; // first: the mod's saved originals are kept inside it
         var ctx = new Ctx(pkg, gameFolder, record, result, options?.Progress, options?.Layout ?? OivLayout.Gta5, options?.FusionFix ?? false);
-        record.GameFolder = gameFolder;
         record.ModType = MxaModType.Oiv;
         foreach (var a in options?.FreshArchives ?? Array.Empty<string>())
             ctx.MarkFresh(ModsArchives.Normalize(a));
